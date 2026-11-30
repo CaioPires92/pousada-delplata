@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import prisma from '@/lib/prisma';
 import { hospedinV3 } from '@/lib/hospedin';
+import { sendDifficultyAlertEmail } from '@/lib/email';
 import { syncHospedinAvailability } from '@/lib/hospedin-sync';
 import {
   buildHospedinBookingInput,
@@ -38,6 +39,8 @@ vi.mock('@/lib/hospedin', async () => {
 });
 
 vi.mock('@/lib/hospedin-sync', () => ({ syncHospedinAvailability: vi.fn() }));
+
+vi.mock('@/lib/email', () => ({ sendDifficultyAlertEmail: vi.fn() }));
 
 const config = { since: new Date('2026-11-20T00:00:00Z'), saleChannelId: 222289, fourGuestPlaceIds: [] as number[] };
 
@@ -161,15 +164,23 @@ describe('hospedin push (API v3)', () => {
     expect((hospedinV3.createBooking as any).mock.calls[0][0].units[0].place_id).toBe(20205);
   });
 
-  it('cancels at once and fails if Hospedin puts the booking in another room type', async () => {
+  it('keeps the booking and alerts the team when Hospedin uses another room type', async () => {
     (prisma.booking.findUnique as any).mockResolvedValue(makeBooking());
     (hospedinV3.createBooking as any).mockResolvedValue({ id: 'r_bad', units: [{ unit_id: 1, place_id: 20181, place_type_id: 3020 }] });
 
     const result = await pushBookingToHospedin('b1', config);
 
-    expect(result).toEqual({ status: 'failed', error: 'hospedin_room_type_mismatch:r_bad' });
-    expect(hospedinV3.cancelBooking).toHaveBeenCalledWith('r_bad');
-    expect(prisma.booking.update).not.toHaveBeenCalled();
+    // O quarto segurado vale mais que um cancelamento: fica, e a equipe move no mapa.
+    expect(result).toEqual({ status: 'pushed', hospedinReservationId: 'r_bad' });
+    expect(hospedinV3.cancelBooking).not.toHaveBeenCalled();
+    expect(prisma.booking.update).toHaveBeenCalledWith({
+      where: { id: expect.any(String) },
+      data: { hospedinReservationId: 'r_bad', hospedinRegisteredAt: expect.any(Date) },
+    });
+    expect(sendDifficultyAlertEmail).toHaveBeenCalledWith(expect.objectContaining({
+      step: 'Reserva criada no Hospedin em outro tipo de quarto',
+      bookingId: 'abcdef12-0000-0000-0000-000000000000',
+    }));
   });
 
   it('tries the 4-guest rooms first for 4-guest bookings', async () => {

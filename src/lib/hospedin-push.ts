@@ -289,6 +289,36 @@ async function resyncRoom(booking: PushBooking) {
   }
 }
 
+/**
+ * O Hospedin deveria respeitar o `place_id` que mandamos. Se mesmo assim a reserva cair em outro
+ * tipo de quarto, ela FICA onde está: o quarto já está segurado, e cancelar deixaria o hóspede
+ * pago e sem nada no mapa — com o cron recriando e cancelando a cada rodada. A equipe recebe o
+ * alerta e arrasta a reserva para o quarto certo no mapa do Hospedin.
+ */
+async function alertWrongRoomType(booking: PushBooking, hospedinReservationId: string, gotPlaceTypeIds: string) {
+  opsLog('error', 'HOSPEDIN_ROOM_TYPE_MISMATCH', {
+    bookingId: booking.id,
+    hospedinReservationId,
+    expectedPlaceTypeId: booking.roomType.externalId,
+    gotPlaceTypeIds,
+  });
+  try {
+    const { sendDifficultyAlertEmail } = await import('@/lib/email');
+    await sendDifficultyAlertEmail({
+      guestName: booking.guest.name,
+      guestEmail: booking.guest.email,
+      guestPhone: booking.guest.phone,
+      bookingId: booking.id,
+      roomName: booking.roomType.name,
+      totalPrice: Number(booking.totalPrice),
+      step: 'Reserva criada no Hospedin em outro tipo de quarto',
+      reason: `A reserva ${hospedinReservationId} entrou no Hospedin, mas num tipo de quarto diferente do que o hóspede comprou (${booking.roomType.name}). Ela NÃO foi cancelada: o quarto está segurado. Abra o mapa do Hospedin e mova a reserva para um quarto de ${booking.roomType.name}.`,
+    });
+  } catch (error) {
+    opsLog('error', 'HOSPEDIN_ROOM_TYPE_MISMATCH_ALERT_FAILED', { bookingId: booking.id, error: errorMessage(error) });
+  }
+}
+
 type PushOptions = { resync?: boolean };
 
 export async function pushBookingToHospedin(
@@ -320,6 +350,7 @@ export async function pushBookingToHospedin(
 
   let hospedinReservationId: string;
   let settings: HospedinAccountSettings;
+  let wrongRoomTypeIds: string | null = null;
   try {
     settings = await getAccountSettings();
     const placeId = await pickFreeRoom(booking, config);
@@ -334,12 +365,10 @@ export async function pushBookingToHospedin(
       }),
     );
     hospedinReservationId = created.id;
-    // Trava: a reserva tem de ficar no tipo reservado. Se o Hospedin devolver outro tipo, desfaz na hora.
-    const wrongType = created.units.some((unit) => unit.place_type_id !== null && Number(unit.place_type_id) !== Number(booking.roomType.externalId));
-    if (wrongType) {
-      await hospedinV3.cancelBooking(created.id).catch(() => undefined);
-      throw new Error(`hospedin_room_type_mismatch:${created.id}`);
-    }
+    const outOfType = created.units.filter(
+      (unit) => unit.place_type_id !== null && Number(unit.place_type_id) !== Number(booking.roomType.externalId),
+    );
+    if (outOfType.length > 0) wrongRoomTypeIds = outOfType.map((unit) => String(unit.place_type_id)).join(', ');
   } catch (error) {
     // Nada foi criado (no máximo o hóspede): devolve o valor anterior para o próximo cron tentar de novo.
     await prisma.booking.updateMany({
@@ -356,6 +385,7 @@ export async function pushBookingToHospedin(
     data: { hospedinReservationId, hospedinRegisteredAt: new Date() },
   });
   opsLog('info', 'HOSPEDIN_PUSH_DONE', { bookingId: booking.id, hospedinReservationId });
+  if (wrongRoomTypeIds) await alertWrongRoomType(booking, hospedinReservationId, wrongRoomTypeIds);
   await postPayment(booking, hospedinReservationId, settings);
   if (options.resync !== false) await resyncRoom(booking);
   return { status: 'pushed', hospedinReservationId };
