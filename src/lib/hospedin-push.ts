@@ -64,6 +64,18 @@ function dayKey(date: Date) {
   return date.toISOString().slice(0, 10);
 }
 
+/**
+ * Data de hoje no fuso da pousada, como AAAA-MM-DD.
+ *
+ * O `transaction_at` do lançamento financeiro aceita SÓ a data pura: conferido na API em
+ * 30/11/2026, todos os formatos com hora (ISO com Z, sem ms, com fuso, com espaço) voltam
+ * `400 transaction_at is in invalid format`. E tem de ser a data local, senão depois das 21h
+ * o lançamento cai no dia seguinte.
+ */
+function todayInBrazil() {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+}
+
 function toCents(value: unknown) {
   return Math.round(Number(value || 0) * 100);
 }
@@ -266,7 +278,7 @@ async function postPayment(booking: PushBooking, hospedinReservationId: string, 
       account_transaction_id: accountId,
       transaction_category_id: categoryId,
       price_cents: toCents(payment.amount),
-      transaction_at: new Date().toISOString(),
+      transaction_at: todayInBrazil(),
       description: `Pagamento no site (${payment.provider || 'online'})`,
       status: true,
     });

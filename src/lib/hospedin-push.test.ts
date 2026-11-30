@@ -150,6 +150,8 @@ describe('hospedin push (API v3)', () => {
     });
     expect(hospedinV3.addPayment).toHaveBeenCalledWith('r_9001', expect.objectContaining({
       payment_method: 'pix', account_transaction_id: 2079, transaction_category_id: 22412, price_cents: 75000, status: true,
+      // A API recusa qualquer formato com hora: só AAAA-MM-DD.
+      transaction_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     }));
     expect(syncHospedinAvailability).toHaveBeenCalledWith({ roomTypeId: 'room-1', beginDate: '2099-12-24', endDate: '2099-12-27' });
   });
