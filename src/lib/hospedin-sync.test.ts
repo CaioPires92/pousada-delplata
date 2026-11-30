@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import prisma from '@/lib/prisma';
-import { hospedinClient } from '@/lib/hospedin';
+import { hospedinV3 } from '@/lib/hospedin';
 import { syncHospedinAvailability } from './hospedin-sync';
 
 vi.mock('@/lib/prisma', () => ({
@@ -18,7 +18,8 @@ vi.mock('@/lib/prisma', () => ({
 }));
 
 vi.mock('@/lib/hospedin', () => ({
-  hospedinClient: { getAvailability: vi.fn() },
+  hospedinV3: { getAvailability: vi.fn() },
+  isHospedinV3Configured: () => true,
 }));
 
 describe('syncHospedinAvailability', () => {
@@ -31,8 +32,8 @@ describe('syncHospedinAvailability', () => {
     (prisma.inventoryAdjustment.upsert as any).mockResolvedValue({});
     (prisma.inventoryAdjustment.updateMany as any).mockResolvedValue({ count: 0 });
     (prisma.inventoryAdjustment.createMany as any).mockResolvedValue({ count: 1 });
-    (hospedinClient.getAvailability as any).mockResolvedValue([
-      { date: '2026-11-01', availability: 6, rate_price: 0 },
+    (hospedinV3.getAvailability as any).mockResolvedValue([
+      { date: '2026-11-01', availability: 6 },
     ]);
   });
 
@@ -77,8 +78,8 @@ describe('syncHospedinAvailability', () => {
   });
 
   it('never writes prices, even when Hospedin reports a rate_price', async () => {
-    (hospedinClient.getAvailability as any).mockResolvedValue([
-      { date: '2026-11-01', availability: 6, rate_price: 799 },
+    (hospedinV3.getAvailability as any).mockResolvedValue([
+      { date: '2026-11-01', availability: 6 },
     ]);
 
     await syncHospedinAvailability({ beginDate: '2026-11-01', endDate: '2026-11-01' });
@@ -88,9 +89,9 @@ describe('syncHospedinAvailability', () => {
   });
 
   it('only stamps the sync time on days that did not change, without rewriting them', async () => {
-    (hospedinClient.getAvailability as any).mockResolvedValue([
-      { date: '2026-11-01', availability: 6, rate_price: 0 }, // igual ao banco
-      { date: '2026-11-02', availability: 3, rate_price: 0 }, // mudou (era 6)
+    (hospedinV3.getAvailability as any).mockResolvedValue([
+      { date: '2026-11-01', availability: 6 }, // igual ao banco
+      { date: '2026-11-02', availability: 3 }, // mudou (era 6)
     ]);
     (prisma.inventoryAdjustment.findMany as any).mockResolvedValue([
       { dateKey: '2026-11-01', hospedinUnits: 6, manualOverrideUnits: null, totalUnits: 5, occupiedUnits: 0 },
@@ -116,9 +117,8 @@ describe('syncHospedinAvailability', () => {
     const days = Array.from({ length: 250 }, (_, index) => ({
       date: new Date(Date.UTC(2026, 10, 1 + index)).toISOString().slice(0, 10),
       availability: 4,
-      rate_price: 0,
     }));
-    (hospedinClient.getAvailability as any).mockResolvedValue(days);
+    (hospedinV3.getAvailability as any).mockResolvedValue(days);
 
     const result = await syncHospedinAvailability({ beginDate: days[0].date, endDate: days[249].date });
 
@@ -141,7 +141,7 @@ describe('syncHospedinAvailability', () => {
   });
 
   it('treats an empty Hospedin response as an error, not as a successful sync', async () => {
-    (hospedinClient.getAvailability as any).mockResolvedValue([]);
+    (hospedinV3.getAvailability as any).mockResolvedValue([]);
 
     const result = await syncHospedinAvailability({ beginDate: '2026-11-01', endDate: '2026-11-30' });
 
@@ -154,7 +154,7 @@ describe('syncHospedinAvailability', () => {
   });
 
   it('treats a response in an unexpected format as an error with a readable message', async () => {
-    (hospedinClient.getAvailability as any).mockResolvedValue({ error: 'unexpected' });
+    (hospedinV3.getAvailability as any).mockResolvedValue({ error: 'unexpected' });
 
     const result = await syncHospedinAvailability({ beginDate: '2026-11-01', endDate: '2026-11-30' });
 
@@ -163,7 +163,7 @@ describe('syncHospedinAvailability', () => {
   });
 
   it('reports a per-room error instead of throwing when Hospedin refuses', async () => {
-    (hospedinClient.getAvailability as any).mockRejectedValue(new Error('Hospedin API Error: Forbidden'));
+    (hospedinV3.getAvailability as any).mockRejectedValue(new Error('Hospedin API Error: Forbidden'));
 
     const result = await syncHospedinAvailability({ beginDate: '2026-11-01', endDate: '2026-11-01' });
 

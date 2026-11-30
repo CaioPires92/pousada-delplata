@@ -1,7 +1,7 @@
 import { addDays, format } from 'date-fns';
 
 import prisma from '@/lib/prisma';
-import { hospedinClient } from '@/lib/hospedin';
+import { hospedinV3, isHospedinV3Configured } from '@/lib/hospedin';
 import { clampInventory, getAutomaticInventory, getEffectiveInventory } from '@/lib/inventory-policy';
 
 type SyncHospedinOptions = {
@@ -21,7 +21,7 @@ async function runInChunks<T>(items: T[], size: number, worker: (item: T) => Pro
 }
 
 /**
- * Traz do Hospedin as vagas livres por dia e grava em InventoryAdjustment.
+ * Traz do Hospedin (API v3) as vagas livres por dia e grava em InventoryAdjustment.
  *
  * - Só o ESTOQUE é sincronizado. Os preços do site são geridos no próprio site e nunca são
  *   sobrescritos pelo Hospedin (antes, um valor > 0 vindo de lá criava tarifas mais novas e
@@ -32,6 +32,10 @@ async function runInChunks<T>(items: T[], size: number, worker: (item: T) => Pro
  * - Ajustes manuais continuam preservados e são devolvidos em `manualOverrides`.
  */
 export async function syncHospedinAvailability(options: SyncHospedinOptions) {
+  if (!isHospedinV3Configured()) {
+    throw new Error('Hospedin sem credenciais: configure HOSPEDIN_CLIENT_ID e HOSPEDIN_CLIENT_SECRET.');
+  }
+
   const roomTypes = await prisma.roomType.findMany({
     where: {
       externalId: { not: null },
@@ -50,7 +54,7 @@ export async function syncHospedinAvailability(options: SyncHospedinOptions) {
 
   const results = await Promise.all(roomTypes.map(async (room) => {
     try {
-      const days = await hospedinClient.getAvailability(
+      const days = await hospedinV3.getAvailability(
         room.externalId!,
         options.beginDate,
         options.endDate

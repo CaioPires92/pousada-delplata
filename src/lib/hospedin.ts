@@ -1,11 +1,6 @@
 export interface HospedinAvailability {
   date: string;
-  rate_price: number;
   availability: number;
-}
-
-export interface HospedinSession {
-  token: string;
 }
 
 export class HospedinApiError extends Error {
@@ -24,78 +19,19 @@ function readEnv(name: string) {
   return String(process.env[name] || '').replace(/\\n$/, '').trim();
 }
 
+/** Raiz da API, sem o sufixo de versão (aceita um HOSPEDIN_BASE_URL antigo, com /api/vN no fim). */
 function apiRoot() {
-  return (readEnv('HOSPEDIN_BASE_URL') || 'https://pms-api.hospedin.com/api/v2').replace(/\/api\/v\d+\/?$/, '');
+  return (readEnv('HOSPEDIN_BASE_URL') || 'https://pms-api.hospedin.com').replace(/\/api\/v\d+\/?$/, '').replace(/\/$/, '');
 }
 
-/**
- * API v2 (login com e-mail e senha). Usada só para ler o estoque na sincronização.
- */
-class HospedinClient {
-  private token: string | null = null;
-  private authenticationPromise: Promise<string> | null = null;
+/** A API recusa intervalos maiores: "Maximum range between check_in and check_out is 365 days". */
+const AVAILABILITY_MAX_NIGHTS = 365;
 
-  private get baseUrl() {
-    return readEnv('HOSPEDIN_BASE_URL') || 'https://pms-api.hospedin.com/api/v2';
-  }
-
-  private async authenticate(): Promise<string> {
-    if (this.token) return this.token;
-    if (this.authenticationPromise) return this.authenticationPromise;
-
-    this.authenticationPromise = (async () => {
-      const response = await fetch(`${this.baseUrl}/authentication/sessions`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: readEnv('HOSPEDIN_EMAIL'),
-          password: readEnv('HOSPEDIN_PASSWORD'),
-        }),
-        signal: AbortSignal.timeout(15_000),
-      });
-
-      if (!response.ok) {
-        throw new Error(`Hospedin Auth Failed: ${response.statusText}`);
-      }
-
-      const data: HospedinSession = await response.json();
-      this.token = data.token;
-      return this.token;
-    })();
-
-    try {
-      return await this.authenticationPromise;
-    } finally {
-      this.authenticationPromise = null;
-    }
-  }
-
-  async getAvailability(
-    placeTypeId: string,
-    beginDate: string,
-    endDate: string
-  ): Promise<HospedinAvailability[]> {
-    const token = await this.authenticate();
-    const url = `${this.baseUrl}/${readEnv('HOSPEDIN_ACCOUNT_ID')}/place_types/${placeTypeId}/rates_and_availabilities?begin_date=${beginDate}&end_date=${endDate}`;
-
-    const response = await fetch(url, {
-      method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-      signal: AbortSignal.timeout(15_000),
-    });
-
-    if (!response.ok) {
-      throw new Error(`Hospedin API Error: ${response.statusText} for placeType ${placeTypeId}`);
-    }
-
-    return await response.json();
-  }
+function addDays(dateKey: string, days: number) {
+  const date = new Date(`${dateKey}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
 }
-
-export const hospedinClient = new HospedinClient();
 
 // ---------------------------------------------------------------------------
 // API v3 (Client ID + Client Secret, criados em Minha conta → Integrações).
@@ -232,6 +168,35 @@ class HospedinV3Client {
       path = page.links?.next ? page.links.next.replace(/^.*\/api\/v3\//, '') : null;
     }
     return ids;
+  }
+
+  /**
+   * Vagas livres por noite numa categoria (`place_type_id`), de `beginDate` a `endDate`, os dois
+   * inclusive — é o que a sincronização de estoque lê.
+   *
+   * O `check_out` da API é a manhã seguinte à última noite. Como ela só aceita 365 dias por
+   * chamada, janelas maiores são pedidas em pedaços e concatenadas.
+   */
+  async getAvailability(placeTypeId: string | number, beginDate: string, endDate: string): Promise<HospedinAvailability[]> {
+    const nights: HospedinAvailability[] = [];
+    let firstNight = beginDate;
+
+    while (firstNight <= endDate) {
+      const chunkLastNight = addDays(firstNight, AVAILABILITY_MAX_NIGHTS - 1);
+      const lastNight = chunkLastNight < endDate ? chunkLastNight : endDate;
+      const checkOut = addDays(lastNight, 1);
+      const page = await this.request<JsonApiCollection<{ date: string; place_type_id: number; availability: number }>>(
+        'GET',
+        `availabilities?check_in=${firstNight}&check_out=${checkOut}&place_type_id=${placeTypeId}`,
+      );
+
+      for (const night of page.data) {
+        nights.push({ date: night.attributes.date, availability: Number(night.attributes.availability) });
+      }
+      firstNight = checkOut;
+    }
+
+    return nights;
   }
 
   /** A UH está livre em todas as noites de [checkIn, checkOut)? */
