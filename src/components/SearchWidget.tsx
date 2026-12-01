@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MAX_PETS_PER_BOOKING } from '@/lib/pet-policy';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { Calendar as CalendarIcon, Users, Search, ChevronDown, Loader2, PawPrint } from 'lucide-react';
@@ -118,6 +118,12 @@ export default function SearchWidget({
         });
     }, [pathname]);
 
+    // Abertura automática do check-out (ver handleCheckInSelect); cancelada ao desmontar.
+    const openCheckOutTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    useEffect(() => () => {
+        if (openCheckOutTimer.current) clearTimeout(openCheckOutTimer.current);
+    }, []);
+
     // Anti-bfcache (restauração do browser com estado antigo)
     useEffect(() => {
         const handlePageShow = (event: PageTransitionEvent) => {
@@ -138,11 +144,19 @@ export default function SearchWidget({
         }
         setIsCheckInOpen(false); // Fecha o calendário após selecionar
 
-        // Automatizar Check-out
+        // Automatizar Check-out: preenche com o dia seguinte e abre o calendário do check-out
+        // como atalho (o hóspede pode escolher outro dia ou fechar).
         if (date) {
             const nextCheckOut = addDays(date, 1);
             setCheckOut(nextCheckOut);
             refreshResults({ checkIn: date, checkOut: nextCheckOut });
+            // Abre depois que o popover do check-in terminou de fechar: abrir os dois no mesmo
+            // instante fazia o foco voltar ao gatilho do check-in e o calendário novo fechar ou travar.
+            if (openCheckOutTimer.current) clearTimeout(openCheckOutTimer.current);
+            openCheckOutTimer.current = setTimeout(() => {
+                openCheckOutTimer.current = null;
+                setIsCheckOutOpen(true);
+            }, 150);
         }
     };
 
