@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 
 import { queryAvailabilityQuote } from "@/lib/availability/quote-service";
 import { isDayKey } from "@/lib/day-key";
+import { toPublicPromotion } from "@/lib/promotions/engine";
+import { resolveStayPricing } from "@/lib/promotions/stacking";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -138,21 +140,44 @@ async function handleQuote(request: Request) {
       ? quote.options.filter((option) => option.roomTypeName.toLowerCase().includes(roomTypeFilter))
       : quote.options;
 
-    const options = [...filteredOptions]
+    // `option.totalPrice` do quote-service e o preco CHEIO, antes das promocoes automaticas. A pagina
+    // /reservar passa por resolveStayPricing antes de mostrar o valor, e esta rota nao passava: o agente
+    // repassava ao hospede o preco riscado do site. Caso real de 30/11/2026 (conversa 89 da secretaria):
+    // cotou R$ 2.394,00 para 16-22/12 enquanto o site cobrava R$ 1.786,91 (25,4% OFF), e a hospede
+    // reservou pelo Booking. Aqui nao ha cupom (o agente nao digita codigo), so a promocao automatica.
+    const options = await Promise.all([...filteredOptions]
       .sort((a, b) => a.totalPrice - b.totalPrice)
-      .slice(0, 3)
-      .map((option) => ({
-        roomTypeName: option.roomTypeName,
-        available: option.remainingUnits > 0,
-        totalPrice: option.totalPrice,
-        dailyAverage: Math.round((option.totalPrice / quote.nights) * 100) / 100,
-        bookingUrl: buildBookingUrl(request, {
-          checkIn,
-          checkOut,
-          adults,
-          childrenAges,
-          roomTypeId: option.roomTypeId,
-        }),
+      .map(async (option) => {
+        const pricing = await resolveStayPricing({
+          fullTotal: option.totalPrice,
+          promotion: option.promotion,
+          evaluateCoupon: null,
+        });
+        const publicPromotion = pricing.promotion ? toPublicPromotion(pricing.promotion) : null;
+        return {
+          roomTypeName: option.roomTypeName,
+          available: option.remainingUnits > 0,
+          // totalPrice = o que o hospede paga no site, promocao ja aplicada.
+          totalPrice: pricing.finalTotal,
+          dailyAverage: Math.round((pricing.finalTotal / quote.nights) * 100) / 100,
+          // Preco cheio e desconto so aparecem quando ha promocao, para o agente poder dizer
+          // "R$ 1.786,91, ja com 25,4% de desconto" em vez de inventar a conta.
+          ...(pricing.promotionDiscount > 0
+            ? {
+                listPrice: pricing.fullTotal,
+                discountAmount: pricing.promotionDiscount,
+                discountPercent: publicPromotion?.discountPercent ?? null,
+                discountLabel: publicPromotion?.badgeLabel ?? publicPromotion?.name ?? null,
+              }
+            : {}),
+          bookingUrl: buildBookingUrl(request, {
+            checkIn,
+            checkOut,
+            adults,
+            childrenAges,
+            roomTypeId: option.roomTypeId,
+          }),
+        };
       }));
     const hasAvailableOptions = options.some((option) => option.available);
 
