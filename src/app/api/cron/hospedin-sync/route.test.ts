@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET } from './route';
 
-const mocks = vi.hoisted(() => ({ sync: vi.fn() }));
+const mocks = vi.hoisted(() => ({ sync: vi.fn(), reconcile: vi.fn() }));
 
 vi.mock('@/lib/hospedin-sync', () => ({
     syncHospedinAvailability: mocks.sync,
     getDefaultHospedinPeriod: () => ({ beginDate: '2026-11-11', endDate: '2027-01-10' }),
 }));
+// Sem este mock o reconcile roda de verdade e o teste fala com o banco: foi o que derrubou o
+// build de producao em 30/11/2026, porque so em producao HOSPEDIN_PUSH_ENABLED=true.
+vi.mock('@/lib/hospedin-push', () => ({ reconcileBookingsWithHospedin: mocks.reconcile }));
 vi.mock('@/lib/ops-log', () => ({ opsLog: vi.fn() }));
 
 const req = (token?: string, qs = '') =>
@@ -17,6 +20,7 @@ describe('GET /api/cron/hospedin-sync', () => {
         vi.clearAllMocks();
         process.env.CRON_SECRET = 'segredo-de-teste';
         process.env.HOSPEDIN_SYNC_ENABLED = 'true';
+        mocks.reconcile.mockResolvedValue({ enabled: false });
     });
 
     it('sem o segredo configurado, recusa (503); com token errado ou ausente, 401', async () => {
@@ -75,5 +79,21 @@ describe('GET /api/cron/hospedin-sync', () => {
         const res = await GET(req('segredo-de-teste'));
         expect(res.status).toBe(502);
         expect((await res.json()).message).toContain('Forbidden');
+    });
+    it('devolve o resultado do envio ao Hospedin junto com a sincronizacao', async () => {
+        mocks.sync.mockResolvedValue({ results: [] });
+        mocks.reconcile.mockResolvedValue({ enabled: true, pushed: [{ bookingId: 'b1', status: 'pushed' }], cancelled: [], stuck: [] });
+        const res = await GET(req('segredo-de-teste'));
+        expect(mocks.reconcile).toHaveBeenCalled();
+        expect((await res.json()).hospedinPush).toMatchObject({ enabled: true });
+    });
+
+    it('envio que falha nao derruba a sincronizacao do estoque', async () => {
+        mocks.sync.mockResolvedValue({ results: [] });
+        mocks.reconcile.mockRejectedValue(new Error('Hospedin fora do ar'));
+        const res = await GET(req('segredo-de-teste'));
+        expect(res.status).toBe(200);
+        expect((await res.json()).hospedinPush).toEqual({ error: 'Hospedin fora do ar' });
+        expect(mocks.sync).toHaveBeenCalled();
     });
 });
