@@ -38,7 +38,7 @@ Como manter:
 - Não é urgente se a senha do admin for forte e única. Para ativar: conta gratuita no Upstash e `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` na Vercel (Production). O código já usa se existirem (`src/app/api/admin/login/route.ts`).
 
 ### 5. Estoque de 4 hóspedes antes de mesclar o PR de 4 pagantes
-- Branch `fix/idade-e-4-hospedes` (2026-11-20): a busca passa a aceitar até 4 pagantes (adultos e crianças de 6 a 11) e a reserva usa o estoque de 4 hóspedes do quarto, que é um pedaço do estoque do STD (reserva de 4 baixa os dois; STD lotado fecha a de 4).
+- Ver também o item 9 (estoque de 4 automático pelo Hospedin). Branch `fix/idade-e-4-hospedes` (2026-11-20): a busca passa a aceitar até 4 pagantes (adultos e crianças de 6 a 11) e a reserva usa o estoque de 4 hóspedes do quarto, que é um pedaço do estoque do STD (reserva de 4 baixa os dois; STD lotado fecha a de 4).
 - 2026-11-20: estoque de 4 zerado em produção em todos os quartos (antes 2 no Térreo, no Chalé e no Superior), conferido na API pública. O usuário abre dia a dia no mapa.
 - 1 criança de 0 a 5 anos pode ficar além da capacidade do quarto usado (STD = 3 até 3 pagantes; quarto de 4 com 4 pagantes). O aviso "Criança de até 5 anos é cortesia, sem cama extra." só aparece nesse caso (ajuste pedido pelo usuário em 2026-11-20).
 - Limite: o Hospedin manda só a quantidade livre por tipo, sem o número do quarto. O motor não sabe se o quarto livre é um dos que cabem 4; o estoque de 4 serve de teto e precisa ser ajustado na mão quando os quartos de 4 forem ocupados por fora do site.
@@ -83,6 +83,16 @@ Como manter:
 - [ ] SEO: o sitemap foi enviado no Search Console em 2026-11-24. Por volta de **2026-12-02**, abrir Search Console → Indexação → Páginas e conferir quantas das 20 URLs foram indexadas; nas que ficarem de fora, Inspecionar URL → Solicitar indexação. **Não apagar o TXT `google-site-verification` da zona DNS na Hostinger**, senão a verificação cai. O h1 da home já vem no HTML do servidor.
 - [ ] Ainda não feito: selo de reserva direta com benefício real, preço "a partir de" por acomodação, botão fixo de reservar, WhatsApp com datas, página de feriados/pacotes com preço, depoimentos reais, vídeo/tour 360, Páscoa na lista de feriados (datas a confirmar: Páscoa de 2027 cai em 28/03).
 - Hospedagem e pagamento não foram tocados pelo novo layout. Em `/reservar` mudou só a apresentação; lógica de reserva, preço, cupom e pagamento intactas.
+
+### 9. Estoque de 4 hóspedes pelo Hospedin — código pronto na branch, desligado
+- Branch `claude/vibrant-archimedes-xeh4yc` (2026-12-02). Hoje o estoque de 4 é digitado à mão e está zerado. O que foi feito: a sincronização de estoque (a cada 30 min) olha a disponibilidade de **cada quarto de 4** (`HOSPEDIN_FOUR_GUEST_PLACE_IDS`: 6, 8, 9, 16, 23, 24) e grava quantos estão livres por dia, com a margem de 1 do estoque padrão e o teto `inventoryFor4Guests` do tipo. A cotação do hóspede **não** consulta o Hospedin: só lê o banco. Uma reserva de 4 continua baixando o STD e o de 4 (o de 4 é um pedaço do STD). Código em `src/lib/hospedin-four-guest.ts`; 911 testes ok.
+- Ajuste manual vence o automático (nova coluna `manualOverrideUnits`; o mapa grava e tem "voltar ao automático"). Linha "4 pessoas" no mapa aparece quando o teto do quarto é maior que 0 (antes estava fixa em `show4P={false}`).
+- Desligado por padrão: `HOSPEDIN_FOUR_GUEST_SYNC` = `off` (padrão), `dry-run` (lê e mostra o que mudaria, sem gravar) ou `on`.
+- [ ] **Banco de produção (Turso):** aplicar as 3 colunas novas de `FourGuestInventoryAdjustment` com `scripts/reservas/db/ensure-sync-2026-11-schema.js` (primeiro `--dry-run`, depois `--confirm=YES`). **Antes de mesclar**, senão a sincronização e o mapa quebram no banco antigo.
+- [ ] Definir os tetos em Admin > Quartos (Térreo 2, Superior 2, Chalé 2, Anexo 0). Sem isso a linha "4 pessoas" não aparece e nada é vendido para 4.
+- [ ] Rodar com `HOSPEDIN_FOUR_GUEST_SYNC=dry-run`, conferir o resultado (`fourGuest.preview`, na resposta da rota de sincronização) com o painel do Hospedin e só então pôr `on`. **Atenção:** ao ligar, os valores de 4 digitados à mão antes (sem marca de manual) são substituídos pelo automático, porque não dá para distingui-los.
+- [ ] Ainda **não** feito: (a) contagem em dobro quando o envio ao Hospedin (item 6) estiver ligado: reserva enviada não deve descontar de novo do estoque de 4; (b) **e-mail à recepção quando o envio ao Hospedin falhar** (hoje só o caso "tipo de quarto errado" avisa; `HOSPEDIN_PUSH_FAILED`, `HOSPEDIN_PUSH_STUCK` e `HOSPEDIN_PAYMENT_FAILED` ficam só no log, e o hóspede pode ter pago sem a reserva existir no Hospedin).
+- Limite conhecido: entre duas sincronizações o site não sabe qual quarto uma reserva de 3 usou; a margem de 1 absorve isso.
 
 ## Backlog do motor e da operação (levantamento de 2026-11-21, atualizado em 2026-11-23)
 
