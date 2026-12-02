@@ -75,14 +75,17 @@ model InventoryAdjustment {
 }
 
 model FourGuestInventoryAdjustment {
-  id         String   @id @default(uuid())
-  roomTypeId String
-  date       DateTime
-  dateKey    String
-  totalUnits Int
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-  roomType   RoomType @relation(fields: [roomTypeId], references: [id])
+  id                  String    @id @default(uuid())
+  roomTypeId          String
+  date                DateTime
+  dateKey             String
+  totalUnits          Int
+  hospedinUnits       Int?
+  manualOverrideUnits Int?
+  hospedinSyncedAt    DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  roomType            RoomType  @relation(fields: [roomTypeId], references: [id])
 
   @@unique([roomTypeId, dateKey])
   @@index([dateKey])
