@@ -138,7 +138,10 @@ describe('POST /api/admin/bookings/[bookingId]/assist-email', () => {
             id: 'coupon-1',
             active: true,
             startsAt: null,
-            endsAt: new Date('2026-12-01T00:00:00.000Z'),
+            // Data relativa: cravada em 2026-12-01, o cupom venceu nesse dia e o teste passou a devolver
+            // 409 em vez de 200, derrubando o build de producao (01/12/2026). Um cupom "vigente" num
+            // teste tem de ser vigente sempre que o teste rodar.
+            endsAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
             maxGlobalUses: null,
             bindEmail: null,
             bindPhone: null,
