@@ -184,6 +184,22 @@ describe('syncFourGuestInventory', () => {
     expect(table.createMany).not.toHaveBeenCalled();
   });
 
+  it('dry-run com teto 0: usa o total de quartos de 4 como teto hipotético, avisa e não grava', async () => {
+    const result = await syncFourGuestInventory({ ...room, inventoryFor4Guests: 0 }, '2026-12-10', '2026-12-11', 'dry-run');
+    expect(result).toMatchObject({
+      capacityAssumed: true,
+      preview: [{ date: '2026-12-10', after: 1, hospedinUnits: 2 }, { date: '2026-12-11', after: 0, hospedinUnits: 1 }],
+    });
+    expect(table.createMany).not.toHaveBeenCalled();
+  });
+
+  it('on com teto 0: pula e não consulta o Hospedin (venda para 4 segue fechada)', async () => {
+    const result = await syncFourGuestInventory({ ...room, inventoryFor4Guests: 0 }, '2026-12-10', '2026-12-11', 'on');
+    expect(result).toMatchObject({ skipped: expect.stringContaining('teto') });
+    expect(hospedin.listRoomIds).not.toHaveBeenCalled();
+    expect(table.createMany).not.toHaveBeenCalled();
+  });
+
   it('teto 0 ou sem quarto de 4 no tipo: pula sem consultar disponibilidade', async () => {
     expect(await syncFourGuestInventory({ ...room, inventoryFor4Guests: 0 }, '2026-12-10', '2026-12-11', 'on')).toMatchObject({
       skipped: expect.stringContaining('teto'),

@@ -125,6 +125,8 @@ export type FourGuestSyncResult =
       daysSynced: number;
       daysChanged: number;
       manualOverrides: ReturnType<typeof planFourGuestInventory>['manualOverrides'];
+      /** Só em dry-run: o teto do tipo estava em 0 e o ensaio usou o total de quartos de 4 como teto. */
+      capacityAssumed?: boolean;
       /** Só em dry-run: o que mudaria, para conferir contra o painel do Hospedin. */
       preview?: Array<{ date: string; before: number | null; after: number; hospedinUnits: number; manual: number | null }>;
     }
@@ -148,12 +150,16 @@ export async function syncFourGuestInventory(
     const configured = getFourGuestPlaceIds();
     if (configured.length === 0) return { mode, skipped: 'HOSPEDIN_FOUR_GUEST_PLACE_IDS vazio' };
 
-    const capacity = Math.max(0, Math.min(Number(room.totalUnits || 0), Number(room.inventoryFor4Guests ?? 0)));
-    if (capacity === 0) return { mode, skipped: `${room.name}: estoque de 4 hóspedes (teto) é 0` };
+    const ceiling = Math.max(0, Math.min(Number(room.totalUnits || 0), Number(room.inventoryFor4Guests ?? 0)));
+    // Teto 0 = venda para 4 fechada neste tipo. Gravando, nada a fazer; no ensaio (dry-run) dá para
+    // conferir o resultado antes de abrir o teto, usando o total de quartos de 4 como teto hipotético.
+    if (ceiling === 0 && mode !== 'dry-run') return { mode, skipped: `${room.name}: estoque de 4 hóspedes (teto) é 0` };
 
     const roomIdsOfType = await hospedinV3.listRoomIds(Number(room.externalId));
     const placeIds = roomIdsOfType.filter((id) => configured.includes(id));
     if (placeIds.length === 0) return { mode, skipped: `${room.name}: nenhum quarto de 4 neste tipo` };
+    const capacityAssumed = ceiling === 0;
+    const capacity = capacityAssumed ? Math.min(Number(room.totalUnits || 0), placeIds.length) : ceiling;
 
     const perRoom = await Promise.all(placeIds.map((placeId) => hospedinV3.getRoomAvailability(placeId, beginDate, endDate)));
     // Resposta vazia não é "tudo ocupado": é falha, e o estoque ficaria velho sem aviso.
@@ -177,6 +183,7 @@ export async function syncFourGuestInventory(
         daysSynced: dateKeys.length,
         daysChanged: plan.changed.length,
         manualOverrides: plan.manualOverrides,
+        ...(capacityAssumed ? { capacityAssumed } : {}),
         preview: plan.changed.slice(0, PREVIEW_LIMIT).map((row) => ({
           date: row.dateKey,
           before: existingByDate.get(row.dateKey)?.totalUnits ?? null,
