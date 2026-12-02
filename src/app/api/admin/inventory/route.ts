@@ -6,7 +6,6 @@ import { assertDayKey, compareDayKey, eachDayKeyInclusive, prevDayKey } from '@/
 import { getEffectiveGuestCounts, normalizeChildrenAgesInput, requiresFourGuestInventory } from '@/lib/guest-capacity';
 import { asNullableString } from '@/lib/requestValue';
 import { getAutomaticInventory, HOSPEDIN_SAFETY_BUFFER } from '@/lib/inventory-policy';
-import { bookingCountsAgainstFourGuestStock } from '@/lib/four-guest-stock';
 import { occupyingBookingWhere } from '@/lib/booking-payment-window';
 
 export async function POST(request: Request) {
@@ -55,6 +54,8 @@ export async function POST(request: Request) {
                 const activeBookings = await prisma.booking.findMany({
                     where: {
                         roomTypeId: id,
+                        // Já lançada no Hospedin: os estoques que vêm de lá já a descontam.
+                        hospedinRegisteredAt: null,
                         ...occupyingBookingWhere(),
                         checkIn: { lte: end },
                         checkOut: { gt: start },
@@ -64,7 +65,6 @@ export async function POST(request: Request) {
                         checkOut: true,
                         adults: true,
                         childrenAges: true,
-                        hospedinRegisteredAt: true,
                     },
                 });
                 const existingAdjustments = targetInventoryType === 'standard'
@@ -92,10 +92,7 @@ export async function POST(request: Request) {
 
                     if (compareDayKey(rangeStart, rangeEnd) <= 0) {
                         for (const dayKey of eachDayKeyInclusive(rangeStart, rangeEnd)) {
-                            // Estoque padrão vem do Hospedin: reserva já lançada lá não conta de novo.
-                            if (!b.hospedinRegisteredAt) bookingsCountByDay.set(dayKey, (bookingsCountByDay.get(dayKey) || 0) + 1);
-                            // O ajuste manual de 4 hóspedes é um valor do site: toda reserva ativa desconta
-                            // (four-guest-stock.ts), inclusive a já lançada.
+                            bookingsCountByDay.set(dayKey, (bookingsCountByDay.get(dayKey) || 0) + 1);
                             if (usesFourGuestInventory) {
                                 bookingsFor4GuestsByDay.set(dayKey, (bookingsFor4GuestsByDay.get(dayKey) || 0) + 1);
                             }
@@ -194,26 +191,24 @@ export async function POST(request: Request) {
                     roomTypeId,
                     checkIn: { lt: new Date(`${dKey}T23:59:59Z`) },
                     checkOut: { gt: new Date(`${dKey}T00:00:00Z`) },
+                    // Já lançada no Hospedin: os estoques que vêm de lá já a descontam.
+                    hospedinRegisteredAt: null,
                     ...occupyingBookingWhere(),
                 },
                 select: {
                     adults: true,
                     childrenAges: true,
-                    hospedinRegisteredAt: true,
                 }
             });
-            // Estoque padrão vem do Hospedin: reserva já lançada lá não conta de novo.
-            const activeBookingsCount = activeBookings.filter((booking) => !booking.hospedinRegisteredAt).length;
-            const fourGuestBookings = activeBookings.filter((booking) =>
+            const activeBookingsCount = activeBookings.length;
+            const activeFourGuestBookingsCount = activeBookings.filter((booking) =>
                 requiresFourGuestInventory(
                     getEffectiveGuestCounts({
                         adults: booking.adults,
                         childrenAges: normalizeChildrenAgesInput(booking.childrenAges),
                     }).effectiveGuests
                 )
-            );
-            // O ajuste manual de 4 hóspedes é um valor do site: toda reserva ativa desconta (four-guest-stock.ts).
-            const activeFourGuestBookingsCount = fourGuestBookings.length;
+            ).length;
 
             const existingAdjustment = targetInventoryType === 'standard'
                 ? await prisma.inventoryAdjustment.findUnique({
@@ -240,11 +235,7 @@ export async function POST(request: Request) {
                         manualOverrideUnits: null,
                     },
                 });
-                // Depois de voltar ao automático o dia é do Hospedin (se já foi lido): reserva já lançada não conta.
-                const countedAgainstAutomatic = fourGuestBookings.filter((booking) =>
-                    bookingCountsAgainstFourGuestStock(booking, { hospedinUnits: existingFourGuest?.hospedinUnits, manualOverrideUnits: null })
-                ).length;
-                return NextResponse.json({ ...adjustment, automaticInventory: Math.max(0, automaticUnits - countedAgainstAutomatic) });
+                return NextResponse.json({ ...adjustment, automaticInventory: Math.max(0, automaticUnits - activeFourGuestBookingsCount) });
             }
 
             if (targetInventoryType === 'standard' && resetManualOverride) {
