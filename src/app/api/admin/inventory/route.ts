@@ -149,12 +149,13 @@ export async function POST(request: Request) {
                         targetInventoryType === 'fourGuests'
                             ? prisma.fourGuestInventoryAdjustment.upsert({
                                 where: { roomTypeId_dateKey: { roomTypeId: id, dateKey: dKey } },
-                                update: { totalUnits: storedUnits, date: new Date(current) },
+                                update: { totalUnits: storedUnits, manualOverrideUnits: storedUnits, date: new Date(current) },
                                 create: {
                                     roomTypeId: id,
                                     dateKey: dKey,
                                     date: new Date(current),
                                     totalUnits: storedUnits,
+                                    manualOverrideUnits: storedUnits,
                                 },
                             })
                             : prisma.inventoryAdjustment.upsert({
@@ -213,6 +214,28 @@ export async function POST(request: Request) {
                 })
                 : null;
 
+            if (targetInventoryType === 'fourGuests' && resetManualOverride) {
+                // Volta ao automático: o valor do Hospedin (com a margem de segurança) e sem ajuste manual.
+                const existingFourGuest = await prisma.fourGuestInventoryAdjustment.findUnique({
+                    where: { roomTypeId_dateKey: { roomTypeId, dateKey: dKey } },
+                });
+                const automaticUnits = existingFourGuest?.hospedinUnits === null || existingFourGuest?.hospedinUnits === undefined
+                    ? fourGuestCapacity
+                    : getAutomaticInventory(existingFourGuest.hospedinUnits, fourGuestCapacity);
+                const adjustment = await prisma.fourGuestInventoryAdjustment.upsert({
+                    where: { roomTypeId_dateKey: { roomTypeId, dateKey: dKey } },
+                    update: { totalUnits: automaticUnits, manualOverrideUnits: null, date: isoDate },
+                    create: {
+                        roomTypeId,
+                        dateKey: dKey,
+                        date: isoDate,
+                        totalUnits: automaticUnits,
+                        manualOverrideUnits: null,
+                    },
+                });
+                return NextResponse.json({ ...adjustment, automaticInventory: Math.max(0, automaticUnits - activeFourGuestBookingsCount) });
+            }
+
             if (targetInventoryType === 'standard' && resetManualOverride) {
                 const automaticUnits = existingAdjustment?.hospedinUnits === null || existingAdjustment?.hospedinUnits === undefined
                     ? capacityTotal
@@ -258,12 +281,13 @@ export async function POST(request: Request) {
             const adjustment = targetInventoryType === 'fourGuests'
                 ? await prisma.fourGuestInventoryAdjustment.upsert({
                     where: { roomTypeId_dateKey: { roomTypeId, dateKey: dKey } },
-                    update: { totalUnits: storedUnits, date: isoDate },
+                    update: { totalUnits: storedUnits, manualOverrideUnits: storedUnits, date: isoDate },
                     create: {
                         roomTypeId,
                         dateKey: dKey,
                         date: isoDate,
                         totalUnits: storedUnits,
+                        manualOverrideUnits: storedUnits,
                     },
                 })
                 : await prisma.inventoryAdjustment.upsert({

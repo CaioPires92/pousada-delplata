@@ -22,6 +22,7 @@ vi.mock('@/lib/prisma', () => ({
             upsert: vi.fn(),
         },
         fourGuestInventoryAdjustment: {
+            findUnique: vi.fn(),
             upsert: vi.fn(),
         },
         $transaction: vi.fn(),
@@ -191,5 +192,53 @@ describe('Admin Inventory API - day key safety', () => {
         expect(prisma.inventoryAdjustment.upsert).toHaveBeenCalledWith(expect.objectContaining({
             update: expect.objectContaining({ totalUnits: 2, manualOverrideUnits: null }),
         }));
+    });
+
+    describe('estoque de 4 hóspedes (manual x automático)', () => {
+        const post = (body: object) => POST(new Request('http://localhost/api/admin/inventory', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ roomTypeId: 'room-1', inventoryType: 'fourGuests', ...body }),
+        }));
+
+        beforeEach(() => {
+            (prisma.fourGuestInventoryAdjustment.findUnique as any).mockResolvedValue(null);
+            (prisma.fourGuestInventoryAdjustment.upsert as any).mockResolvedValue({ roomTypeId: 'room-1', dateKey: '2026-02-10', totalUnits: 1 });
+        });
+
+        it('ajuste manual de um dia grava manualOverrideUnits, para a sincronização não apagar', async () => {
+            const res = await post({ date: '2026-02-10', totalUnits: 1 });
+            expect(res.status).toBe(200);
+            const args = (prisma.fourGuestInventoryAdjustment.upsert as any).mock.calls[0][0];
+            expect(args.update).toMatchObject({ totalUnits: 1, manualOverrideUnits: 1 });
+            expect(args.create).toMatchObject({ totalUnits: 1, manualOverrideUnits: 1 });
+        });
+
+        it('ajuste manual em lote grava manualOverrideUnits', async () => {
+            const res = await post({ startDate: '2026-02-10', endDate: '2026-02-10', updates: { fourGuestInventory: 0 } });
+            expect(res.status).toBe(200);
+            const args = (prisma.fourGuestInventoryAdjustment.upsert as any).mock.calls[0][0];
+            expect(args.update).toMatchObject({ totalUnits: 0, manualOverrideUnits: 0 });
+        });
+
+        it('voltar ao automático limpa o manual e usa o valor do Hospedin com a margem', async () => {
+            (prisma.fourGuestInventoryAdjustment.findUnique as any).mockResolvedValue({
+                roomTypeId: 'room-1', dateKey: '2026-02-10', hospedinUnits: 2, manualOverrideUnits: 0, totalUnits: 0,
+            });
+            const res = await post({ date: '2026-02-10', totalUnits: 0, resetManualOverride: true });
+            expect(res.status).toBe(200);
+            expect(prisma.fourGuestInventoryAdjustment.upsert).toHaveBeenCalledWith(expect.objectContaining({
+                update: expect.objectContaining({ totalUnits: 1, manualOverrideUnits: null }),
+            }));
+            expect(prisma.inventoryAdjustment.upsert).not.toHaveBeenCalled();
+        });
+
+        it('voltar ao automático sem leitura do Hospedin volta ao teto de quartos de 4', async () => {
+            const res = await post({ date: '2026-02-10', totalUnits: 0, resetManualOverride: true });
+            expect(res.status).toBe(200);
+            expect(prisma.fourGuestInventoryAdjustment.upsert).toHaveBeenCalledWith(expect.objectContaining({
+                update: expect.objectContaining({ totalUnits: 2, manualOverrideUnits: null }),
+            }));
+        });
     });
 });

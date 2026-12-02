@@ -2,6 +2,7 @@ import { addDays, format } from 'date-fns';
 
 import prisma from '@/lib/prisma';
 import { hospedinV3, isHospedinV3Configured } from '@/lib/hospedin';
+import { syncFourGuestInventory } from '@/lib/hospedin-four-guest';
 import { clampInventory, getAutomaticInventory, getEffectiveInventory } from '@/lib/inventory-policy';
 
 type SyncHospedinOptions = {
@@ -195,11 +196,16 @@ export async function syncHospedinAvailability(options: SyncHospedinOptions) {
         });
       }
 
+      // Estoque de 4 hóspedes (desligado por padrão). Falha aqui não desfaz o estoque padrão acima:
+      // vem no resultado como `fourGuest.error`.
+      const fourGuest = await syncFourGuestInventory(room, options.beginDate, options.endDate);
+
       return {
         roomName: room.name,
         daysSynced: days.length,
         daysChanged: newRows.length + changedExistingRows.length,
         manualOverrides,
+        ...(fourGuest.mode !== 'off' ? { fourGuest } : {}),
       };
     } catch (error) {
       return {

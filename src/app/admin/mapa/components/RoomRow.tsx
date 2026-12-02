@@ -21,6 +21,8 @@ interface RoomRowProps {
   inventorySelection: any;
   is4PNA?: boolean;
   show4P?: boolean;
+  /** Volta o estoque de 4 pessoas de um dia ao automático (Hospedin). */
+  onFourGuestReset?: (date: string) => void;
 }
 
 export const RoomRow: React.FC<RoomRowProps> = ({
@@ -34,6 +36,7 @@ export const RoomRow: React.FC<RoomRowProps> = ({
   inventorySelection,
   is4PNA = false,
   show4P = true,
+  onFourGuestReset,
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -105,7 +108,7 @@ export const RoomRow: React.FC<RoomRowProps> = ({
           </div>
           {show4P && (
             <div className="h-12 border-b border-slate-100 flex items-center px-4">
-              <span className="text-[9px] font-black text-slate-400 uppercase">4P</span>
+              <span className="text-[9px] font-black text-slate-400 uppercase">4 pessoas</span>
             </div>
           )}
           <div className="h-12 border-b border-slate-100 flex items-center px-4">
@@ -186,6 +189,8 @@ export const RoomRow: React.FC<RoomRowProps> = ({
                   ctd={ctd}
                   is4PNA={is4PNA}
                   show4P={show4P}
+                  source4P={data.fourGuestInventorySource}
+                  onReset4P={onFourGuestReset ? () => onFourGuestReset(date) : undefined}
                   selectedFields={selectedFields}
                   onStatusToggle={() => onRateUpdate(date, 'stopSell', !data.stopSell)}
                   onInventorySTDChange={(val) => onRateUpdate(date, 'inventory', val)}

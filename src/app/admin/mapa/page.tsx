@@ -73,6 +73,8 @@ interface RoomType {
         fourGuestCapacityTotal?: number;
         bookingsFor4GuestsCount?: number;
         isFourGuestAdjusted?: boolean;
+        fourGuestHospedinUnits?: number | null;
+        fourGuestInventorySource?: 'manual' | 'hospedin' | 'capacity';
         isAdjusted: boolean;
         inventorySource?: 'manual' | 'hospedin' | 'capacity';
         hospedinUnits?: number | null;
@@ -696,6 +698,33 @@ export default function MapaReservas() {
             if (data && typeof data === 'object' && (data as any).appliedLimit) {
                 showToast('info', `Ajuste do quadruplo limitado por reservas em ${dateStr}.`);
             }
+        } finally {
+            setUpdatingFourGuestInventory(null);
+        }
+    };
+
+    const resetFourGuestToAutomatic = async (dateStr: string, roomTypeId?: string) => {
+        const effectiveRoomId = roomTypeId || selectedRoomId;
+        if (!effectiveRoomId || effectiveRoomId === ALL_ROOMS_VALUE) return;
+        setUpdatingFourGuestInventory(`${effectiveRoomId}:${dateStr}`);
+        try {
+            const res = await fetch('/api/admin/inventory', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    roomTypeId: effectiveRoomId,
+                    date: dateStr,
+                    totalUnits: 0,
+                    inventoryType: 'fourGuests',
+                    resetManualOverride: true,
+                }),
+            });
+            if (!res.ok) throw new Error('Falha ao voltar o estoque de 4 pessoas ao automático');
+            await fetchRates();
+            showToast('success', 'Ajuste manual removido. Estoque de 4 pessoas volta ao automático do Hospedin.');
+        } catch (error) {
+            console.error(error);
+            showToast('error', 'Não foi possível voltar o estoque de 4 pessoas ao automático.');
         } finally {
             setUpdatingFourGuestInventory(null);
         }
@@ -1573,7 +1602,8 @@ export default function MapaReservas() {
                                 onDragEnter={extendInventoryDrag}
                                 inventoryDragState={inventoryDragState}
                                 inventorySelection={inventorySelection}
-                                show4P={false}
+                                show4P={(room.inventoryFor4Guests ?? 0) > 0}
+                                onFourGuestReset={(date) => resetFourGuestToAutomatic(date, room.id)}
                             />
                         ))}
                     </div>

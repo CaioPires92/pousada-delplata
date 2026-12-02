@@ -9,6 +9,7 @@ import {
   hospedinV3,
   isHospedinV3Configured,
 } from '@/lib/hospedin';
+import { getFourGuestPlaceIds } from '@/lib/hospedin-four-guest';
 import { syncHospedinAvailability } from '@/lib/hospedin-sync';
 import { opsLog } from '@/lib/ops-log';
 import prisma from '@/lib/prisma';
@@ -48,11 +49,7 @@ export function getHospedinPushConfig(): PushConfig | null {
     });
     return null;
   }
-  const fourGuestPlaceIds = String(process.env.HOSPEDIN_FOUR_GUEST_PLACE_IDS || '')
-    .split(',')
-    .map((value) => Number.parseInt(value.trim(), 10))
-    .filter((value) => Number.isFinite(value) && value > 0);
-  return { since, saleChannelId, fourGuestPlaceIds };
+  return { since, saleChannelId, fourGuestPlaceIds: getFourGuestPlaceIds() };
 }
 
 export type PushResult =

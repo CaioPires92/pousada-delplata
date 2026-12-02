@@ -179,6 +179,12 @@ export async function GET(request: Request) {
                 fourGuestCapacityTotal,
                 bookingsFor4GuestsCount,
                 isFourGuestAdjusted: !!fourGuestAdjustment,
+                fourGuestHospedinUnits: fourGuestAdjustment?.hospedinUnits ?? null,
+                fourGuestInventorySource: fourGuestAdjustment?.manualOverrideUnits !== null && fourGuestAdjustment?.manualOverrideUnits !== undefined
+                    ? 'manual'
+                    : (fourGuestAdjustment?.hospedinUnits ?? null) !== null
+                        ? 'hospedin'
+                        : 'capacity',
             };
         });
 

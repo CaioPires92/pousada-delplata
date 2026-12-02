@@ -178,6 +178,15 @@ class HospedinV3Client {
    * chamada, janelas maiores são pedidas em pedaços e concatenadas.
    */
   async getAvailability(placeTypeId: string | number, beginDate: string, endDate: string): Promise<HospedinAvailability[]> {
+    return this.fetchAvailability(`place_type_id=${placeTypeId}`, beginDate, endDate);
+  }
+
+  /** Mesma leitura, para uma UH (quarto) só: `availability` 1 = livre na noite, 0 = ocupada. */
+  async getRoomAvailability(placeId: string | number, beginDate: string, endDate: string): Promise<HospedinAvailability[]> {
+    return this.fetchAvailability(`place_id=${placeId}`, beginDate, endDate);
+  }
+
+  private async fetchAvailability(filter: string, beginDate: string, endDate: string): Promise<HospedinAvailability[]> {
     const nights: HospedinAvailability[] = [];
     let firstNight = beginDate;
 
@@ -185,9 +194,9 @@ class HospedinV3Client {
       const chunkLastNight = addDays(firstNight, AVAILABILITY_MAX_NIGHTS - 1);
       const lastNight = chunkLastNight < endDate ? chunkLastNight : endDate;
       const checkOut = addDays(lastNight, 1);
-      const page = await this.request<JsonApiCollection<{ date: string; place_type_id: number; availability: number }>>(
+      const page = await this.request<JsonApiCollection<{ date: string; availability: number }>>(
         'GET',
-        `availabilities?check_in=${firstNight}&check_out=${checkOut}&place_type_id=${placeTypeId}`,
+        `availabilities?check_in=${firstNight}&check_out=${checkOut}&${filter}`,
       );
 
       for (const night of page.data) {
