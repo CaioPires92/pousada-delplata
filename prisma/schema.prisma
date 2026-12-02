@@ -132,6 +132,8 @@ model Booking {
   checkoutConfirmedAt     DateTime?
   hospedinReservationId   String?
   hospedinRegisteredAt    DateTime?
+  hospedinPushFailedAt    DateTime?
+  hospedinPushAlertedAt   DateTime?
   createdAt               DateTime          @default(now())
   updatedAt               DateTime          @updatedAt
   roomType                RoomType          @relation(fields: [roomTypeId], references: [id])

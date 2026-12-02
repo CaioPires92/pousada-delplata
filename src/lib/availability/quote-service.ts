@@ -4,6 +4,7 @@ import { calculateBookingPrice, type BookingPriceBreakdown } from "@/lib/booking
 import { roomAcceptsPets } from "@/lib/pet-policy";
 import { compareDayKey, eachDayKeyInclusive, isDayKey, prevDayKey } from "@/lib/day-key";
 import { getEffectiveGuestCounts, requiresFourGuestInventory } from "@/lib/guest-capacity";
+import { bookingCountsAgainstFourGuestStock } from "@/lib/four-guest-stock";
 import prisma from "@/lib/prisma";
 import { resolveBestPromotion, todayDayKey, type PromotionRule, type ResolvedPromotion } from "@/lib/promotions/engine";
 import { loadActivePromotionRules } from "@/lib/promotions/store";
@@ -197,6 +198,7 @@ export async function queryAvailabilityQuote(
 
     const bookingsCountByDay = new Map<string, number>();
     const bookingsFor4GuestsByDay = new Map<string, number>();
+    const fourGuestRowByDay = new Map((fourGuestAdjustmentsByRoom.get(room.id) ?? []).map(row => [row.dateKey, row]));
     const firstNight = nightKeys[0];
     const lastNight = nightKeys[nightKeys.length - 1];
 
@@ -212,12 +214,15 @@ export async function queryAvailabilityQuote(
 
       if (compareDayKey(rangeStart, rangeEnd) > 0) continue;
 
-      // Já lançada no Hospedin: o estoque vindo de lá já a desconta. O estoque de 4 hóspedes só
-      // existe no site, então nele ela continua contando.
+      // Já lançada no Hospedin: o estoque vindo de lá já a desconta. No estoque de 4 hóspedes vale
+      // a regra de four-guest-stock.ts (só desconta de novo se o valor do dia é do site, não do Hospedin).
       const countedByHospedin = Boolean(booking.hospedinRegisteredAt);
       for (const dayKey of eachDayKeyInclusive(rangeStart, rangeEnd)) {
         if (!countedByHospedin) bookingsCountByDay.set(dayKey, (bookingsCountByDay.get(dayKey) || 0) + 1);
-        if (requiresFourGuestInventory(bookingGuestCounts.effectiveGuests)) {
+        if (
+          requiresFourGuestInventory(bookingGuestCounts.effectiveGuests) &&
+          bookingCountsAgainstFourGuestStock(booking, fourGuestRowByDay.get(dayKey))
+        ) {
           bookingsFor4GuestsByDay.set(dayKey, (bookingsFor4GuestsByDay.get(dayKey) || 0) + 1);
         }
       }

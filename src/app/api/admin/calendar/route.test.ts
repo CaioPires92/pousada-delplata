@@ -239,5 +239,42 @@ describe('Admin Calendar API', () => {
         expect(data[0].bookingsFor4GuestsCount).toBe(1);
         expect(data[0].isFourGuestAdjusted).toBe(true);
     });
-});
 
+    describe('estoque de 4 hóspedes e reserva já lançada no Hospedin', () => {
+        const day = '2026-02-11';
+        const sentFamilyBooking = {
+            checkIn: new Date('2026-02-11T00:00:00.000Z'),
+            checkOut: new Date('2026-02-12T00:00:00.000Z'),
+            status: 'CONFIRMED',
+            adults: 4,
+            childrenAges: null,
+            hospedinRegisteredAt: new Date('2026-02-01T00:00:00.000Z'),
+        };
+        const getDay = async () => {
+            const res = await GET(new Request(`http://localhost/api/admin/calendar?roomTypeId=room-1&startDate=${day}&endDate=${day}`));
+            expect(res.status).toBe(200);
+            return (await res.json())[0];
+        };
+
+        it('dia lido do Hospedin: reserva de 4 já lançada não desconta de novo (nem do padrão)', async () => {
+            (prisma.booking.findMany as any).mockResolvedValue([sentFamilyBooking]);
+            (prisma.fourGuestInventoryAdjustment.findMany as any).mockResolvedValue([
+                { roomTypeId: 'room-1', date: new Date(`${day}T00:00:00.000Z`), totalUnits: 1, hospedinUnits: 2, manualOverrideUnits: null },
+            ]);
+            const data = await getDay();
+            expect(data.fourGuestInventory).toBe(1);
+            expect(data.fourGuestInventorySource).toBe('hospedin');
+            expect(data.bookingsCount).toBe(0);
+        });
+
+        it('ajuste manual (valor do site): a reserva já lançada continua descontando', async () => {
+            (prisma.booking.findMany as any).mockResolvedValue([sentFamilyBooking]);
+            (prisma.fourGuestInventoryAdjustment.findMany as any).mockResolvedValue([
+                { roomTypeId: 'room-1', date: new Date(`${day}T12:00:00.000Z`), totalUnits: 1, hospedinUnits: 2, manualOverrideUnits: 1 },
+            ]);
+            const data = await getDay();
+            expect(data.fourGuestInventory).toBe(0);
+            expect(data.fourGuestInventorySource).toBe('manual');
+        });
+    });
+});

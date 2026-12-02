@@ -230,7 +230,8 @@ async function getAccountSettings() {
 
 /**
  * Primeiro quarto livre em todas as noites, SEMPRE do tipo que o hóspede reservou (nunca troca Térreo por
- * Superior etc.). Reserva de 4 tenta antes, dentro desse tipo, os quartos que recebem 4.
+ * Superior etc.). Reserva de 4 tenta antes, dentro desse tipo, os quartos que recebem 4; as demais tentam
+ * antes os que NÃO recebem 4, para não gastar um quarto de 4 que o site ainda pode vender para 4 pessoas.
  */
 async function pickFreeRoom(booking: PushBooking, config: PushConfig) {
   const placeTypeId = Number(booking.roomType.externalId);
@@ -238,7 +239,7 @@ async function pickFreeRoom(booking: PushBooking, config: PushConfig) {
   const counts = getEffectiveGuestCounts({ adults: booking.adults, childrenAges: booking.childrenAges });
   const preferred = requiresFourGuestInventory(counts.effectiveGuests)
     ? roomIds.filter((id) => config.fourGuestPlaceIds.includes(id))
-    : [];
+    : roomIds.filter((id) => !config.fourGuestPlaceIds.includes(id));
   const ordered = [...preferred, ...roomIds.filter((id) => !preferred.includes(id))];
   for (const placeId of ordered) {
     if (await hospedinV3.isRoomFree(placeId, dayKey(booking.checkIn), dayKey(booking.checkOut))) return placeId;
@@ -328,6 +329,95 @@ async function alertWrongRoomType(booking: PushBooking, hospedinReservationId: s
   }
 }
 
+/** Depois de quanto tempo sem a reserva entrar no Hospedin a recepção é avisada (uma vez). */
+const PUSH_ALERT_AFTER_MS = 60 * 60_000;
+
+/** Guarda quando a falha começou (só a primeira vez); o aviso sai quando ela dura PUSH_ALERT_AFTER_MS. */
+async function markPushFailure(bookingId: string) {
+  try {
+    await prisma.booking.updateMany({
+      where: { id: bookingId, hospedinPushFailedAt: null },
+      data: { hospedinPushFailedAt: new Date() },
+    });
+  } catch (error) {
+    opsLog('warn', 'HOSPEDIN_PUSH_FAILURE_MARK_FAILED', { bookingId, error: errorMessage(error) });
+  }
+}
+
+function formatDay(date: Date) {
+  return date.toLocaleDateString('pt-BR', { timeZone: 'UTC' });
+}
+
+/**
+ * Avisa a recepção, UMA vez por reserva, quando uma reserva paga no site continua fora do Hospedin
+ * depois de PUSH_ALERT_AFTER_MS (falha repetida) ou ficou com a trava `pending:` parada. Sem isso o
+ * hóspede paga, o quarto não aparece no mapa do Hospedin e ninguém fica sabendo.
+ */
+async function alertUnsentBookings(config: PushConfig, now: Date, errors: Map<string, string>, stuckIds: string[]) {
+  const cutoff = new Date(now.getTime() - PUSH_ALERT_AFTER_MS);
+  const candidates = await prisma.booking.findMany({
+    where: {
+      status: { in: ACTIVE_STATUSES },
+      hospedinRegisteredAt: null,
+      hospedinPushAlertedAt: null,
+      createdAt: { gte: config.since },
+      checkOut: { gt: now },
+      OR: [
+        { hospedinPushFailedAt: { lt: cutoff } },
+        ...(stuckIds.length > 0 ? [{ id: { in: stuckIds } }] : []),
+      ],
+    },
+    select: {
+      id: true,
+      checkIn: true,
+      checkOut: true,
+      totalPrice: true,
+      hospedinReservationId: true,
+      guest: { select: { name: true, email: true, phone: true } },
+      roomType: { select: { name: true } },
+    },
+    take: 20,
+  });
+
+  const alerted: string[] = [];
+  for (const booking of candidates) {
+    // Trava: só quem marcar primeiro envia (duas rodadas do cron ao mesmo tempo não duplicam o e-mail).
+    const claim = await prisma.booking.updateMany({
+      where: { id: booking.id, hospedinPushAlertedAt: null },
+      data: { hospedinPushAlertedAt: now },
+    });
+    if (claim.count !== 1) continue;
+
+    const isStuck = Boolean(booking.hospedinReservationId?.startsWith(PENDING_PREFIX));
+    const reason = isStuck
+      ? 'A tentativa de envio travou no meio. A reserva PODE ter sido criada no Hospedin: confira lá antes de lançar à mão, para não duplicar.'
+      : `O envio automático falhou e não conseguiu se recuperar${errors.get(booking.id) ? ` (motivo: ${errors.get(booking.id)})` : ' (veja o log HOSPEDIN_PUSH_FAILED na Vercel)'}. Lance a reserva à mão no Hospedin.`;
+    try {
+      const { sendDifficultyAlertEmail } = await import('@/lib/email');
+      await sendDifficultyAlertEmail({
+        guestName: booking.guest.name,
+        guestEmail: booking.guest.email,
+        guestPhone: booking.guest.phone,
+        bookingId: booking.id,
+        roomName: booking.roomType.name,
+        totalPrice: Number(booking.totalPrice),
+        step: 'Reserva do site não entrou no Hospedin',
+        reason: `Reserva paga no site, ${booking.roomType.name}, ${formatDay(booking.checkIn)} a ${formatDay(booking.checkOut)}, e ela continua FORA do Hospedin: o quarto não está bloqueado lá e pode ser vendido de novo. ${reason}`,
+      });
+      alerted.push(booking.id);
+      opsLog('error', 'HOSPEDIN_PUSH_ALERTED', { bookingId: booking.id, stuck: isStuck });
+    } catch (error) {
+      // Não conseguiu avisar: solta a marca para a próxima rodada tentar de novo.
+      await prisma.booking.updateMany({
+        where: { id: booking.id, hospedinPushAlertedAt: now },
+        data: { hospedinPushAlertedAt: null },
+      });
+      opsLog('error', 'HOSPEDIN_PUSH_ALERT_FAILED', { bookingId: booking.id, error: errorMessage(error) });
+    }
+  }
+  return alerted;
+}
+
 type PushOptions = { resync?: boolean };
 
 export async function pushBookingToHospedin(
@@ -347,6 +437,7 @@ export async function pushBookingToHospedin(
   if (booking.createdAt < config.since) return { status: 'skipped', reason: 'before_cutoff' };
   if (booking.checkOut.getTime() <= Date.now()) return { status: 'skipped', reason: 'past_stay' };
   if (!booking.roomType.externalId || !Number.isFinite(Number(booking.roomType.externalId))) {
+    await markPushFailure(booking.id);
     return { status: 'failed', error: 'room_without_hospedin_id' };
   }
 
@@ -379,6 +470,8 @@ export async function pushBookingToHospedin(
     );
     if (outOfType.length > 0) wrongRoomTypeIds = outOfType.map((unit) => String(unit.place_type_id)).join(', ');
   } catch (error) {
+    // Anota quando a falha começou: é o que decide o aviso à recepção (PUSH_ALERT_AFTER_MS).
+    await markPushFailure(booking.id);
     // Nada foi criado (no máximo o hóspede): devolve o valor anterior para o próximo cron tentar de novo.
     await prisma.booking.updateMany({
       where: { id: booking.id, hospedinReservationId: { startsWith: PENDING_PREFIX } },
@@ -391,7 +484,7 @@ export async function pushBookingToHospedin(
 
   await prisma.booking.update({
     where: { id: booking.id },
-    data: { hospedinReservationId, hospedinRegisteredAt: new Date() },
+    data: { hospedinReservationId, hospedinRegisteredAt: new Date(), hospedinPushFailedAt: null, hospedinPushAlertedAt: null },
   });
   opsLog('info', 'HOSPEDIN_PUSH_DONE', { bookingId: booking.id, hospedinReservationId });
   if (wrongRoomTypeIds) await alertWrongRoomType(booking, hospedinReservationId, wrongRoomTypeIds);
@@ -478,15 +571,19 @@ export async function reconcileBookingsWithHospedin(limit = 5) {
   for (const { id } of toCancel) cancelled.push({ bookingId: id, ...(await cancelBookingInHospedin(id, config, { resync: false })) });
 
   if (stuck.length > 0) opsLog('error', 'HOSPEDIN_PUSH_STUCK', { bookingIds: stuck.map((b) => b.id) });
-  return { enabled: true as const, pushed, cancelled, stuck: stuck.map((b) => b.id) };
+  const lastErrors = new Map<string, string>();
+  for (const item of pushed) if (item.status === 'failed') lastErrors.set(item.bookingId, item.error);
+  const alerted = await alertUnsentBookings(config, now, lastErrors, stuck.map((b) => b.id));
+  return { enabled: true as const, pushed, cancelled, stuck: stuck.map((b) => b.id), alerted };
 }
 
 /** Envio logo após a confirmação, sem atrasar a resposta. Se falhar, o cron de 30 min tenta de novo. */
 export function queueHospedinPush(bookingId: string) {
   if (process.env.HOSPEDIN_PUSH_ENABLED !== 'true') return;
   const run = () =>
-    pushBookingToHospedin(bookingId).catch((error) => {
+    pushBookingToHospedin(bookingId).catch(async (error) => {
       opsLog('error', 'HOSPEDIN_PUSH_FAILED', { bookingId, error: errorMessage(error) });
+      await markPushFailure(bookingId);
     });
   try {
     after(run);

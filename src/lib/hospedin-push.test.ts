@@ -146,7 +146,7 @@ describe('hospedin push (API v3)', () => {
     expect((hospedinV3.createBooking as any).mock.calls[0][0].units[0].place_id).toBe(20204);
     expect(prisma.booking.update).toHaveBeenCalledWith({
       where: { id: expect.any(String) },
-      data: { hospedinReservationId: 'r_9001', hospedinRegisteredAt: expect.any(Date) },
+      data: { hospedinReservationId: 'r_9001', hospedinRegisteredAt: expect.any(Date), hospedinPushFailedAt: null, hospedinPushAlertedAt: null },
     });
     expect(hospedinV3.addPayment).toHaveBeenCalledWith('r_9001', expect.objectContaining({
       payment_method: 'pix', account_transaction_id: 2079, transaction_category_id: 22412, price_cents: 75000, status: true,
@@ -177,7 +177,7 @@ describe('hospedin push (API v3)', () => {
     expect(hospedinV3.cancelBooking).not.toHaveBeenCalled();
     expect(prisma.booking.update).toHaveBeenCalledWith({
       where: { id: expect.any(String) },
-      data: { hospedinReservationId: 'r_bad', hospedinRegisteredAt: expect.any(Date) },
+      data: { hospedinReservationId: 'r_bad', hospedinRegisteredAt: expect.any(Date), hospedinPushFailedAt: null, hospedinPushAlertedAt: null },
     });
     expect(sendDifficultyAlertEmail).toHaveBeenCalledWith(expect.objectContaining({
       step: 'Reserva criada no Hospedin em outro tipo de quarto',
@@ -280,7 +280,8 @@ describe('hospedin push (API v3)', () => {
     (prisma.booking.findMany as any)
       .mockResolvedValueOnce([{ id: 'push-1' }])
       .mockResolvedValueOnce([{ id: 'cancel-1' }])
-      .mockResolvedValueOnce([{ id: 'stuck-1' }]);
+      .mockResolvedValueOnce([{ id: 'stuck-1' }])
+      .mockResolvedValueOnce([]);
     (prisma.booking.findUnique as any)
       .mockResolvedValueOnce(makeBooking({ id: 'push-1' }))
       .mockResolvedValueOnce(makeBooking({ id: 'cancel-1', status: 'CANCELLED', hospedinReservationId: 'r_77', hospedinRegisteredAt: new Date() }));
@@ -292,7 +293,113 @@ describe('hospedin push (API v3)', () => {
       pushed: [{ bookingId: 'push-1', status: 'pushed' }],
       cancelled: [{ bookingId: 'cancel-1', status: 'pushed' }],
       stuck: ['stuck-1'],
+      alerted: [],
     });
     expect(syncHospedinAvailability).not.toHaveBeenCalled();
+  });
+
+  describe('escolha do quarto', () => {
+    const fourRoom = 20204;
+    const otherRoom = 20205;
+
+    it('reserva de menos de 4 tenta antes os quartos que NÃO recebem 4', async () => {
+      (hospedinV3.listRoomIds as any).mockResolvedValue([fourRoom, otherRoom]);
+      (hospedinV3.isRoomFree as any).mockResolvedValue(true);
+      (prisma.booking.findUnique as any).mockResolvedValue(makeBooking());
+      await pushBookingToHospedin('b1', { ...config, fourGuestPlaceIds: [fourRoom] });
+      expect((hospedinV3.createBooking as any).mock.calls[0][0].units[0].place_id).toBe(otherRoom);
+    });
+
+    it('reserva de menos de 4 usa um quarto de 4 só se não houver outro livre', async () => {
+      (hospedinV3.listRoomIds as any).mockResolvedValue([fourRoom, otherRoom]);
+      (hospedinV3.isRoomFree as any).mockImplementation(async (placeId: number) => placeId === fourRoom);
+      (prisma.booking.findUnique as any).mockResolvedValue(makeBooking());
+      await pushBookingToHospedin('b1', { ...config, fourGuestPlaceIds: [fourRoom] });
+      expect((hospedinV3.createBooking as any).mock.calls[0][0].units[0].place_id).toBe(fourRoom);
+    });
+  });
+
+  describe('aviso à recepção quando o envio não se recupera', () => {
+    const NOW_BOOKING = {
+      id: 'late-1',
+      checkIn: new Date('2099-12-24T00:00:00Z'),
+      checkOut: new Date('2099-12-27T00:00:00Z'),
+      totalPrice: 1500,
+      hospedinReservationId: null,
+      guest: { name: 'Maria Teste', email: 'maria@example.com', phone: '11999990000' },
+      roomType: { name: 'Chalé' },
+    };
+    const reconcileWith = async (candidates: unknown[], stuck: unknown[] = []) => {
+      vi.stubEnv('HOSPEDIN_PUSH_ENABLED', 'true');
+      vi.stubEnv('HOSPEDIN_PUSH_SINCE', '2026-11-20');
+      vi.stubEnv('HOSPEDIN_SITE_SALE_CHANNEL_ID', '222289');
+      (prisma.booking.findMany as any)
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce(stuck)
+        .mockResolvedValueOnce(candidates);
+      return reconcileBookingsWithHospedin();
+    };
+
+    it('falha anotada: guarda quando começou, só na primeira vez', async () => {
+      (prisma.booking.findUnique as any).mockResolvedValue(makeBooking());
+      (hospedinV3.isRoomFree as any).mockResolvedValue(false);
+      await pushBookingToHospedin('b1', config);
+      expect(prisma.booking.updateMany).toHaveBeenCalledWith({
+        where: { id: expect.any(String), hospedinPushFailedAt: null },
+        data: { hospedinPushFailedAt: expect.any(Date) },
+      });
+    });
+
+    it('só procura reservas cuja falha já dura 60 minutos ou que ficaram travadas, e ainda não avisadas', async () => {
+      await reconcileWith([]);
+      const where = (prisma.booking.findMany as any).mock.calls[3][0].where;
+      expect(where).toMatchObject({ hospedinRegisteredAt: null, hospedinPushAlertedAt: null });
+      const cutoff = where.OR[0].hospedinPushFailedAt.lt as Date;
+      expect(Date.now() - cutoff.getTime()).toBeGreaterThanOrEqual(60 * 60_000 - 5_000);
+      expect(Date.now() - cutoff.getTime()).toBeLessThan(60 * 60_000 + 5_000);
+    });
+
+    it('envia UM e-mail com hóspede, quarto, datas e valor, e marca como avisada', async () => {
+      const result = await reconcileWith([NOW_BOOKING]);
+      expect(result).toMatchObject({ alerted: ['late-1'] });
+      expect(prisma.booking.updateMany).toHaveBeenCalledWith({
+        where: { id: 'late-1', hospedinPushAlertedAt: null },
+        data: { hospedinPushAlertedAt: expect.any(Date) },
+      });
+      expect(sendDifficultyAlertEmail).toHaveBeenCalledTimes(1);
+      expect(sendDifficultyAlertEmail).toHaveBeenCalledWith(expect.objectContaining({
+        step: 'Reserva do site não entrou no Hospedin',
+        bookingId: 'late-1',
+        guestName: 'Maria Teste',
+        roomName: 'Chalé',
+        totalPrice: 1500,
+        reason: expect.stringContaining('24/12/2099 a 27/12/2099'),
+      }));
+    });
+
+    it('reserva travada (pending:) avisa para conferir antes de lançar à mão', async () => {
+      await reconcileWith([{ ...NOW_BOOKING, hospedinReservationId: 'pending:2026-12-01T10:00:00Z' }], [{ id: 'late-1' }]);
+      expect(sendDifficultyAlertEmail).toHaveBeenCalledWith(expect.objectContaining({
+        reason: expect.stringContaining('travou'),
+      }));
+    });
+
+    it('outra rodada já marcou (corrida): não manda e-mail de novo', async () => {
+      (prisma.booking.updateMany as any).mockResolvedValue({ count: 0 });
+      const result = await reconcileWith([NOW_BOOKING]);
+      expect(result).toMatchObject({ alerted: [] });
+      expect(sendDifficultyAlertEmail).not.toHaveBeenCalled();
+    });
+
+    it('e-mail que falha solta a marca para a próxima rodada tentar de novo', async () => {
+      (sendDifficultyAlertEmail as any).mockRejectedValueOnce(new Error('smtp fora'));
+      const result = await reconcileWith([NOW_BOOKING]);
+      expect(result).toMatchObject({ alerted: [] });
+      expect(prisma.booking.updateMany).toHaveBeenLastCalledWith({
+        where: { id: 'late-1', hospedinPushAlertedAt: expect.any(Date) },
+        data: { hospedinPushAlertedAt: null },
+      });
+    });
   });
 });

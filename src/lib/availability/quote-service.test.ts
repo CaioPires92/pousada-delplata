@@ -260,4 +260,40 @@ describe("queryAvailabilityQuote", () => {
     const family = await query(4);
     expect(family.ok && family.options).toEqual([]);
   });
+
+  describe("estoque de 4 vindo do Hospedin: vende livres − 1, sem descontar duas vezes", () => {
+    const booking4 = (hospedinRegisteredAt: Date | null) => ({
+      roomTypeId: "room-1",
+      checkIn: new Date("2026-06-15T00:00:00Z"),
+      checkOut: new Date("2026-06-17T00:00:00Z"),
+      adults: 4,
+      childrenAges: "[]",
+      hospedinRegisteredAt,
+    });
+    const sentAt = new Date("2026-06-01T00:00:00Z");
+    const rows = (extra: Record<string, unknown>) =>
+      ["2026-06-15", "2026-06-16"].map(dateKey => ({ roomTypeId: "room-1", dateKey, totalUnits: 1, ...extra }));
+    const family = (bookings: unknown[], fourGuestRows: unknown[]) => {
+      const client = fakeClient();
+      client.roomType.findMany.mockResolvedValue([room({ totalUnits: 3, inventoryFor4Guests: 3 })]);
+      client.booking.findMany.mockResolvedValue(bookings);
+      client.fourGuestInventoryAdjustment.findMany.mockResolvedValue(fourGuestRows);
+      return queryAvailabilityQuote({ checkin: "2026-06-15", checkout: "2026-06-17", adults: 4, childrenAges: [] }, client);
+    };
+
+    it("reserva já enviada não desconta de novo: o Hospedin informa 2 livres (guardados 1) e 1 pode ser vendido", async () => {
+      const result = await family([booking4(sentAt)], rows({ hospedinUnits: 2, manualOverrideUnits: null }));
+      expect(result.ok && result.options.length).toBe(1);
+    });
+
+    it("reserva ainda fora do Hospedin desconta: o site é o único que a conhece", async () => {
+      const result = await family([booking4(null)], rows({ hospedinUnits: 2, manualOverrideUnits: null }));
+      expect(result.ok && result.options).toEqual([]);
+    });
+
+    it("com ajuste manual (valor do site), a reserva enviada continua descontando", async () => {
+      const result = await family([booking4(sentAt)], rows({ hospedinUnits: 2, manualOverrideUnits: 1 }));
+      expect(result.ok && result.options).toEqual([]);
+    });
+  });
 });

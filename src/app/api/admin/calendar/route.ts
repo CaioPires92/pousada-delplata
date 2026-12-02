@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma';
 import { compareDayKey, eachDayKeyInclusive, prevDayKey } from '@/lib/day-key';
 import { requireAdminAuth } from '@/lib/admin-auth';
 import { getEffectiveGuestCounts, normalizeChildrenAgesInput, requiresFourGuestInventory } from '@/lib/guest-capacity';
+import { bookingCountsAgainstFourGuestStock } from '@/lib/four-guest-stock';
 import { asNullableString } from '@/lib/requestValue';
 import { getAutomaticInventory, HOSPEDIN_SAFETY_BUFFER } from '@/lib/inventory-policy';
 import { occupyingBookingWhere } from '@/lib/booking-payment-window';
@@ -90,7 +91,6 @@ export async function GET(request: Request) {
         const activeBookings = await prisma.booking.findMany({
             where: {
                 roomTypeId,
-                hospedinRegisteredAt: null,
                 ...occupyingBookingWhere(),
                 // Filtro de sobreposição
                 checkIn: { lte: rangeEnd },
@@ -116,8 +116,10 @@ export async function GET(request: Request) {
 
             if (compareDayKey(rangeStartDay, rangeEndDay) <= 0) {
                 for (const dayKey of eachDayKeyInclusive(rangeStartDay, rangeEndDay)) {
-                    bookingsCountByDay.set(dayKey, (bookingsCountByDay.get(dayKey) || 0) + 1);
-                    if (usesFourGuestInventory) {
+                    // Já lançada no Hospedin: o estoque padrão (que vem de lá) já a desconta. No de 4
+                    // hóspedes vale a regra de four-guest-stock.ts, a mesma da cotação do site.
+                    if (!b.hospedinRegisteredAt) bookingsCountByDay.set(dayKey, (bookingsCountByDay.get(dayKey) || 0) + 1);
+                    if (usesFourGuestInventory && bookingCountsAgainstFourGuestStock(b, fourGuestInventoryByDay.get(dayKey))) {
                         bookingsFor4GuestsByDay.set(dayKey, (bookingsFor4GuestsByDay.get(dayKey) || 0) + 1);
                     }
                 }
