@@ -1,0 +1,1 @@
+ALTER TABLE "RoomType" ADD COLUMN "inventoryMargin" INTEGER NOT NULL DEFAULT 1;

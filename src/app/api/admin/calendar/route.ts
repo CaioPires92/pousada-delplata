@@ -4,7 +4,7 @@ import { compareDayKey, eachDayKeyInclusive, prevDayKey } from '@/lib/day-key';
 import { requireAdminAuth } from '@/lib/admin-auth';
 import { getEffectiveGuestCounts, normalizeChildrenAgesInput, requiresFourGuestInventory } from '@/lib/guest-capacity';
 import { asNullableString } from '@/lib/requestValue';
-import { getAutomaticInventory, HOSPEDIN_SAFETY_BUFFER } from '@/lib/inventory-policy';
+import { getAutomaticInventory, normalizeSafetyMargin } from '@/lib/inventory-policy';
 import { occupyingBookingWhere } from '@/lib/booking-payment-window';
 
 export const dynamic = 'force-dynamic';
@@ -126,6 +126,7 @@ export async function GET(request: Request) {
         }
 
         // 5. Unificar dados por dia para o Calendário
+        const safetyMargin = normalizeSafetyMargin(roomType.inventoryMargin);
         const dayKeys = eachDayKeyInclusive(startDateParam, endDateParam);
 
         const calendarData = dayKeys.map((dateStr) => {
@@ -151,7 +152,7 @@ export async function GET(request: Request) {
             const hospedinUnits = adjustment?.hospedinUnits ?? null;
             const automaticInventory = hospedinUnits === null
                 ? Math.max(0, capacityTotal - bookingsCount)
-                : Math.max(0, getAutomaticInventory(hospedinUnits, capacityTotal) - bookingsCount);
+                : Math.max(0, getAutomaticInventory(hospedinUnits, capacityTotal, safetyMargin) - bookingsCount);
 
             return {
                 date: dateStr,
@@ -174,7 +175,7 @@ export async function GET(request: Request) {
                         : 'capacity',
                 hospedinUnits,
                 automaticInventory,
-                safetyBuffer: HOSPEDIN_SAFETY_BUFFER,
+                safetyBuffer: safetyMargin,
                 hospedinSyncedAt: adjustment?.hospedinSyncedAt ?? null,
                 fourGuestInventory,
                 fourGuestCapacityTotal,

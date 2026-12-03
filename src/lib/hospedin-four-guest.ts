@@ -1,5 +1,5 @@
 import { hospedinV3, type HospedinAvailability } from '@/lib/hospedin';
-import { clampInventory, getAutomaticInventory, getEffectiveInventory } from '@/lib/inventory-policy';
+import { clampInventory, getAutomaticInventory, getEffectiveInventory, normalizeSafetyMargin } from '@/lib/inventory-policy';
 import prisma from '@/lib/prisma';
 
 /**
@@ -72,6 +72,8 @@ export function planFourGuestInventory(input: {
   freeByNight: Map<string, number>;
   existing: FourGuestExistingRow[];
   capacity: number;
+  /** Margem de segurança do tipo (padrão 1). */
+  margin?: number;
 }) {
   const existingByDate = new Map(input.existing.map((row) => [row.dateKey, row]));
   const changed: FourGuestPlannedRow[] = [];
@@ -82,8 +84,8 @@ export function planFourGuestInventory(input: {
     const existing = existingByDate.get(dateKey);
     const hospedinUnits = clampInventory(freeRooms, input.capacity);
     const manualOverrideUnits = existing?.manualOverrideUnits ?? null;
-    const automaticUnits = getAutomaticInventory(hospedinUnits, input.capacity);
-    const availableUnits = getEffectiveInventory({ hospedinUnits, manualOverrideUnits, capacity: input.capacity });
+    const automaticUnits = getAutomaticInventory(hospedinUnits, input.capacity, input.margin);
+    const availableUnits = getEffectiveInventory({ hospedinUnits, manualOverrideUnits, capacity: input.capacity, margin: input.margin });
 
     if (manualOverrideUnits !== null && clampInventory(manualOverrideUnits, input.capacity) !== automaticUnits) {
       manualOverrides.push({
@@ -115,6 +117,7 @@ export type FourGuestSyncRoom = {
   totalUnits: number;
   externalId: string | null;
   inventoryFor4Guests: number | null;
+  inventoryMargin?: number | null;
 };
 
 export type FourGuestSyncResult =
@@ -173,7 +176,7 @@ export async function syncFourGuestInventory(
     const existing = await prisma.fourGuestInventoryAdjustment.findMany({
       where: { roomTypeId: room.id, dateKey: { gte: dateKeys[0], lte: dateKeys[dateKeys.length - 1] } },
     });
-    const plan = planFourGuestInventory({ freeByNight, existing, capacity });
+    const plan = planFourGuestInventory({ freeByNight, existing, capacity, margin: normalizeSafetyMargin(room.inventoryMargin) });
     const existingByDate = new Map(existing.map((row) => [row.dateKey, row]));
 
     if (mode === 'dry-run') {

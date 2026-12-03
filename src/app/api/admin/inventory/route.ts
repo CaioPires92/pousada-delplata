@@ -5,7 +5,7 @@ import { requireAdminAuth } from '@/lib/admin-auth';
 import { assertDayKey, compareDayKey, eachDayKeyInclusive, prevDayKey } from '@/lib/day-key';
 import { getEffectiveGuestCounts, normalizeChildrenAgesInput, requiresFourGuestInventory } from '@/lib/guest-capacity';
 import { asNullableString } from '@/lib/requestValue';
-import { getAutomaticInventory, HOSPEDIN_SAFETY_BUFFER } from '@/lib/inventory-policy';
+import { getAutomaticInventory, normalizeSafetyMargin } from '@/lib/inventory-policy';
 import { occupyingBookingWhere } from '@/lib/booking-payment-window';
 
 export async function POST(request: Request) {
@@ -50,6 +50,7 @@ export async function POST(request: Request) {
                 const roomType = await prisma.roomType.findUnique({ where: { id } });
                 const capacityTotal = Number(roomType?.totalUnits ?? 1);
                 const fourGuestCapacity = Math.max(0, Math.min(capacityTotal, Number(roomType?.inventoryFor4Guests ?? 0)));
+                const safetyMargin = normalizeSafetyMargin(roomType?.inventoryMargin);
 
                 const activeBookings = await prisma.booking.findMany({
                     where: {
@@ -129,7 +130,7 @@ export async function POST(request: Request) {
                     const existingAdjustment = adjustmentByDay.get(dKey);
                     const automaticAvailable = existingAdjustment?.hospedinUnits === null || existingAdjustment?.hospedinUnits === undefined
                         ? maxAvailable
-                        : Math.max(0, getAutomaticInventory(existingAdjustment.hospedinUnits, capacityTotal) - bookingsCount);
+                        : Math.max(0, getAutomaticInventory(existingAdjustment.hospedinUnits, capacityTotal, safetyMargin) - bookingsCount);
                     if (targetInventoryType === 'standard' && safeAvailable > automaticAvailable && !confirmAboveAutomatic) {
                         return NextResponse.json({
                             error: 'CONFIRM_ABOVE_AUTOMATIC',
@@ -138,7 +139,7 @@ export async function POST(request: Request) {
                             hospedinUnits: existingAdjustment?.hospedinUnits ?? null,
                             automaticAvailable,
                             requestedUnits: safeAvailable,
-                            safetyBuffer: HOSPEDIN_SAFETY_BUFFER,
+                            safetyBuffer: safetyMargin,
                         }, { status: 409 });
                     }
                     const storedUnits = targetInventoryType === 'fourGuests'
@@ -185,6 +186,7 @@ export async function POST(request: Request) {
             const roomType = await prisma.roomType.findUnique({ where: { id: roomTypeId } });
             const capacityTotal = Number(roomType?.totalUnits ?? 1);
             const fourGuestCapacity = Math.max(0, Math.min(capacityTotal, Number(roomType?.inventoryFor4Guests ?? 0)));
+            const safetyMargin = normalizeSafetyMargin(roomType?.inventoryMargin);
 
             const activeBookings = await prisma.booking.findMany({
                 where: {
@@ -223,7 +225,7 @@ export async function POST(request: Request) {
                 });
                 const automaticUnits = existingFourGuest?.hospedinUnits === null || existingFourGuest?.hospedinUnits === undefined
                     ? fourGuestCapacity
-                    : getAutomaticInventory(existingFourGuest.hospedinUnits, fourGuestCapacity);
+                    : getAutomaticInventory(existingFourGuest.hospedinUnits, fourGuestCapacity, safetyMargin);
                 const adjustment = await prisma.fourGuestInventoryAdjustment.upsert({
                     where: { roomTypeId_dateKey: { roomTypeId, dateKey: dKey } },
                     update: { totalUnits: automaticUnits, manualOverrideUnits: null, date: isoDate },
@@ -241,7 +243,7 @@ export async function POST(request: Request) {
             if (targetInventoryType === 'standard' && resetManualOverride) {
                 const automaticUnits = existingAdjustment?.hospedinUnits === null || existingAdjustment?.hospedinUnits === undefined
                     ? capacityTotal
-                    : getAutomaticInventory(existingAdjustment.hospedinUnits, capacityTotal);
+                    : getAutomaticInventory(existingAdjustment.hospedinUnits, capacityTotal, safetyMargin);
                 const adjustment = await prisma.inventoryAdjustment.upsert({
                     where: { roomTypeId_dateKey: { roomTypeId, dateKey: dKey } },
                     update: { totalUnits: automaticUnits, manualOverrideUnits: null, date: isoDate },
@@ -264,7 +266,7 @@ export async function POST(request: Request) {
             const safeAvailable = Math.max(0, Math.min(maxAvailable, normalizedRequested));
             const automaticAvailable = existingAdjustment?.hospedinUnits === null || existingAdjustment?.hospedinUnits === undefined
                 ? maxAvailable
-                : Math.max(0, getAutomaticInventory(existingAdjustment.hospedinUnits, capacityTotal) - activeBookingsCount);
+                : Math.max(0, getAutomaticInventory(existingAdjustment.hospedinUnits, capacityTotal, safetyMargin) - activeBookingsCount);
             if (targetInventoryType === 'standard' && safeAvailable > automaticAvailable && !confirmAboveAutomatic) {
                 return NextResponse.json({
                     error: 'CONFIRM_ABOVE_AUTOMATIC',
@@ -273,7 +275,7 @@ export async function POST(request: Request) {
                     hospedinUnits: existingAdjustment?.hospedinUnits ?? null,
                     automaticAvailable,
                     requestedUnits: safeAvailable,
-                    safetyBuffer: HOSPEDIN_SAFETY_BUFFER,
+                    safetyBuffer: safetyMargin,
                 }, { status: 409 });
             }
             const storedUnits = targetInventoryType === 'fourGuests'

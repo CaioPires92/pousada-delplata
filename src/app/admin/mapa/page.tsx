@@ -54,6 +54,8 @@ interface RoomType {
     basePrice: number;
     capacity: number;
     inventoryFor4Guests?: number;
+    totalUnits?: number;
+    inventoryMargin?: number;
 }
 
     interface CalendarData {
@@ -734,6 +736,34 @@ export default function MapaReservas() {
         } finally {
             setUpdatingFourGuestInventory(null);
         }
+    };
+
+    const saveInventoryRules = async (
+        roomTypeId: string,
+        values: { inventoryFor4Guests: number; inventoryMargin: number },
+    ) => {
+        const res = await fetch('/api/admin/inventory/rules', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ roomTypeId, ...values }),
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+            throw new Error(data?.error || 'Não foi possível salvar as regras de estoque.');
+        }
+        setRoomTypes((current) => current.map((room) => (
+            room.id === roomTypeId
+                ? { ...room, inventoryFor4Guests: data.inventoryFor4Guests, inventoryMargin: data.inventoryMargin }
+                : room
+        )));
+        await fetchRates();
+        const days = Number(data.standardDays || 0);
+        return {
+            message: `Regras salvas. Estoque recalculado em ${days} ${days === 1 ? 'dia' : 'dias'}; ajustes manuais foram mantidos.`,
+            warning: data.needsSync
+                ? 'Você aumentou o teto de 4 pessoas: aperte "Sincronizar" para trazer do Hospedin a disponibilidade dos quartos de 4.'
+                : undefined,
+        };
     };
 
     const resetFourGuestToAutomatic = async (dateStr: string, roomTypeId?: string) => {
@@ -1637,6 +1667,12 @@ export default function MapaReservas() {
                                 inventorySelection={inventorySelection}
                                 show4P={(room.inventoryFor4Guests ?? 0) > 0}
                                 onFourGuestReset={(date) => resetFourGuestToAutomatic(date, room.id)}
+                                inventoryRules={{
+                                    totalUnits: Number(room.totalUnits ?? 1),
+                                    margin: Number(room.inventoryMargin ?? 1),
+                                    fourGuestCeiling: Number(room.inventoryFor4Guests ?? 0),
+                                }}
+                                onSaveInventoryRules={(values) => saveInventoryRules(room.id, values)}
                             />
                         ))}
                     </div>
