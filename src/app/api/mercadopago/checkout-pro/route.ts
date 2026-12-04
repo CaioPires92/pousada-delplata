@@ -274,6 +274,15 @@ export async function POST(request: Request) {
             });
         }
 
+        // O próprio hóspede pagando: guarda o CPF no cadastro dele (vai para o Hospedin). Falha não trava o pagamento.
+        if (payerResolution?.ok && payerResolution.type === 'GUEST' && isValidCpf(payerCpf)) {
+            try {
+                await prisma.guest.update({ where: { id: booking.guestId }, data: { cpfCnpj: payerCpf } });
+            } catch (error) {
+                opsLog('warn', 'GUEST_CPF_SAVE_FAILED', { bookingId: booking.id, error: error instanceof Error ? error.message : String(error) });
+            }
+        }
+
         await prisma.$transaction([
             prisma.payment.upsert({
                 where: { bookingId: booking.id },

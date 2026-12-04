@@ -6,6 +6,7 @@ import { POST } from './route';
 
 vi.mock('@/lib/prisma', () => ({
     default: {
+        guest: { update: vi.fn(async () => ({})) },
         booking: {
             findUnique: vi.fn(),
             update: vi.fn(),
@@ -93,6 +94,7 @@ describe('POST Mercado Pago hosted checkout', () => {
 
         expect(response.status).toBe(200);
         expect(data.initPoint).toContain('pref-123');
+        expect(prisma.guest.update).toHaveBeenCalledWith(expect.objectContaining({ data: { cpfCnpj: '52998224725' } }));
         const request = fetchMock.mock.calls[0]?.[1] as RequestInit;
         const headers = new Headers(request.headers);
         const preference = JSON.parse(String(request.body));
@@ -192,6 +194,7 @@ describe('POST Mercado Pago hosted checkout', () => {
             (prisma.payment.upsert as any).mock.calls,
             (prisma.booking.update as any).mock.calls,
         ]);
+        expect(prisma.guest.update).not.toHaveBeenCalled();
         for (const sensitive of ['52998224725', 'João', 'joao@example.com', '988887777']) {
             expect(persisted).not.toContain(sensitive);
         }

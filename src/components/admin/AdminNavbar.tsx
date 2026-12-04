@@ -62,6 +62,7 @@ export default function AdminNavbar({ isCollapsed = false, onToggle }: AdminNavb
         {
             label: 'Financeiro',
             items: [
+                { href: '/admin/pagamentos', label: 'Pagamentos e recusas', icon: CreditCard },
                 { href: '/admin/settings/partial-payment', label: 'Pagamento Parcial', icon: CreditCard },
                 { href: '/admin/cupons', label: 'Cupons', icon: Ticket },
                 { href: '/admin/promocoes', label: 'Promoções', icon: Percent },

@@ -23,6 +23,11 @@ Como manter:
 - [ ] Conferir no painel do Mercado Pago que o webhook aponta para `https://www.pousadadelplata.com.br/api/webhooks/mercadopago`.
 
 ### 2. Reservas que não chegam ao pagamento (investigar)
+- 2026-12-04: auditoria das recusas do Mercado Pago (skill `auditoria-recusas-mercadopago`), só leitura: relatório em `docs/auditorias/2026-12-04-recusas-mercado-pago.md`. O site já manda ao MP nome, sobrenome, e-mail, telefone, CPF, categoria `travels`, `external_reference` e device id; falta só o endereço (decidido não pedir por enquanto). O gargalo é antes do MP: reservas que nem tentam pagar.
+- 2026-12-04: nova página **`/admin/pagamentos`** (Financeiro → Pagamentos e recusas): funil por período (criadas → abriram o MP → tentaram → pagas) e cada tentativa com o motivo da recusa traduzido e as parcelas, lidos da tabela `PaymentAttempt` que o webhook já gravava.
+- [ ] Abrir `/admin/pagamentos` em produção depois do deploy e ver onde as reservas param (não foi vista com dados reais).
+- [ ] Conferir no painel do MP que o webhook aponta para `/api/webhooks/mercadopago` (não há chamada ao webhook nos logs dos últimos 14 dias, o que bate com zero tentativas, mas não prova a URL). `MP_WEBHOOK_SECRET` está definido em produção (conferido pela Vercel CLI); `NEXT_PUBLIC_ENABLE_TEST_PAYMENTS=false`; o valor de `ENABLE_TEST_PAYMENTS` é sensível e não dá para ler: conferir no painel que é `false`.
+- Espera de até 10 s pelo device id antes de abrir o MP: só acontece se o script de segurança do MP ainda não carregou (ele começa a carregar ao abrir `/reservar`; se falhar, a espera acaba na hora). Mantida, porque o device id ajuda o antifraude; o evento `reservation_funnel` com `step=payment_device_id` no GA mostra quando ele não chega.
 - 2026-11-18: desde o deploy (2026-11-14) houve 1 reserva (2026-11-16, R$ 309). Ela abriu o Checkout Pro, mas não houve nenhuma tentativa no MP e a reserva expirou. Ainda não há confirmações desde 2026-10-27.
 - Entre 2026-11-02 e 2026-11-13 foram 9 reservas criadas e nenhuma tentativa de pagamento no Mercado Pago (consultado por `external_reference`). O último pagamento é de 2026-10-27.
 - O PR #6 troca o Brick pelo Checkout Pro. Depois do merge, ver se as tentativas voltam a aparecer.
@@ -58,6 +63,7 @@ Como manter:
 - [ ] Conferir no Hospedin a primeira reserva do site depois do corte: hóspede "SITE - Nome", tipo de quarto, pagamento lançado e observação. O endereço não vai (o site não pede endereço na reserva).
 - [x] 2026-11-30: a sincronização de estoque já está na v3 (commit `35819e1` na `main`); o cliente v2 de e-mail e senha saiu. Falta avaliar gravar preços/restrições pela v3 (`PUT /prices`, `/restrictions`, `/closures`).
 - [ ] Ligar na Vercel e acompanhar os logs `HOSPEDIN_PUSH_*` na primeira semana. Trava `pending:` parada = conferir no Hospedin se a reserva foi criada (o sistema não reenvia sozinho para não duplicar).
+- 2026-12-04: o CPF que o próprio hóspede digita na etapa de pagamento passa a ser guardado (`Guest.cpfCnpj`, coluna criada no build de produção por `scripts/reservas/db/ensure-guest-cpf-column.js`) e vai para o cadastro dele no Hospedin (`ssn`). Endereço continua fora (decisão do dono). Quando um terceiro paga, o CPF dele não é guardado.
 - Estoque: reserva enviada deixa de contar no estoque geral do site (o Hospedin já desconta), mas continua contando no estoque de 4 hóspedes, que só existe no site.
 
 ### 7. Check-in online por WhatsApp (admin) — conferir em produção
