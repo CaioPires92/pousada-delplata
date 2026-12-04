@@ -78,7 +78,19 @@ export type HospedinGuestInput = {
   name: string;
   email?: string;
   note?: string;
-  contact_attributes?: { ddi?: string; phone?: string };
+  ssn?: string;
+  contact_attributes?: {
+    ddi?: string;
+    phone?: string;
+    zip_code?: string;
+    address?: string;
+    number?: string;
+    district?: string;
+    city?: string;
+    complement?: string;
+    state?: string;
+    country?: string;
+  };
 };
 
 export type HospedinAccountSettings = {
