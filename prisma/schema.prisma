@@ -97,6 +97,8 @@ model Guest {
   name      String
   email     String
   phone     String
+  // CPF que o próprio hóspede informa na etapa de pagamento (vai para o cadastro dele no Hospedin).
+  cpfCnpj   String?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   bookings  Booking[]

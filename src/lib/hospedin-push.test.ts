@@ -403,3 +403,13 @@ describe('hospedin push (API v3)', () => {
     });
   });
 });
+
+describe('buildHospedinGuestDetails', () => {
+  it('sends the guest CPF and phone to Hospedin', async () => {
+    const { buildHospedinGuestDetails } = await import('./hospedin-push');
+    expect(buildHospedinGuestDetails({ phone: '11999990000', cpfCnpj: '12345678909' })).toEqual({
+      ssn: '123.456.789-09', contact_attributes: { ddi: 'BR', phone: '11999990000' },
+    });
+    expect(buildHospedinGuestDetails({ phone: '', cpfCnpj: null })).toEqual({});
+  });
+});

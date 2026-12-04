@@ -103,7 +103,7 @@ const bookingSelect = {
   promotionDiscount: true,
   hospedinReservationId: true,
   hospedinRegisteredAt: true,
-  guest: { select: { name: true, email: true, phone: true } },
+  guest: { select: { name: true, email: true, phone: true, cpfCnpj: true } },
   roomType: { select: { id: true, name: true, externalId: true } },
   payment: {
     select: {
@@ -256,8 +256,25 @@ async function createSiteGuest(booking: PushBooking) {
   return hospedinV3.createGuest({
     name: `${SITE_GUEST_PREFIX}${booking.guest.name.trim()}`,
     ...(email ? { email } : {}),
-    ...(booking.guest.phone ? { contact_attributes: { ddi: 'BR', phone: booking.guest.phone } } : {}),
+    ...buildHospedinGuestDetails(booking.guest),
   });
+}
+
+function formatCpfCnpj(value: string | null | undefined) {
+  const digits = String(value || '').replace(/\D/g, '');
+  if (digits.length === 11) return digits.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+  if (digits.length === 14) return digits.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5');
+  return undefined;
+}
+
+/** CPF e telefone no formato do cadastro de hóspede do Hospedin. O Delplata não pede endereço (decisão do dono). */
+export function buildHospedinGuestDetails(guest: { phone?: string | null; cpfCnpj?: string | null }) {
+  const phone = String(guest.phone || '').trim();
+  const ssn = formatCpfCnpj(guest.cpfCnpj);
+  return {
+    ...(ssn ? { ssn } : {}),
+    ...(phone ? { contact_attributes: { ddi: 'BR', phone } } : {}),
+  };
 }
 
 /** Lança no Hospedin o valor já pago no site. Falha aqui não desfaz a reserva: o valor também está na observação. */

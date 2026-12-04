@@ -1,4 +1,13 @@
 export const MERCADO_PAGO_SECURITY_SCRIPT_URL = 'https://www.mercadopago.com/v2/security.js';
+/**
+ * NÃO REMOVER esta espera sem falar com o dono (decidido em 2026-12-04, ver PENDENCIAS.md item 2).
+ * Ao clicar em pagar, o site espera até 10 s o device id do Mercado Pago (window.MP_DEVICE_SESSION_ID,
+ * criado pelo security.js) para mandá-lo no cabeçalho X-meli-session-id: ele ajuda o antifraude do MP
+ * a aprovar (menos cc_rejected_high_risk). Na prática quase nunca espera: a observação começa quando
+ * /reservar abre (startMercadoPagoDeviceIdObservation em page.tsx), então o id já existe no clique.
+ * Só espera se o script estiver lento; se o script falhar, a espera termina na hora. Quando o id
+ * não chega, o GA recebe reservation_funnel com step=payment_device_id e status=error.
+ */
 export const MERCADO_PAGO_DEVICE_CHECKOUT_WAIT_TIMEOUT_MS = 10_000;
 
 const MAX_DEVICE_ID_LENGTH = 256;
