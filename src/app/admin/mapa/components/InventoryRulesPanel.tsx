@@ -111,10 +111,16 @@ export const InventoryRulesPanel: React.FC<InventoryRulesPanelProps> = ({
           Margem: −{margin}
         </span>
         <span
+          data-testid={`rules-summary-std-${roomId}`}
+          className="rounded-full border border-slate-100 bg-white px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-slate-500"
+        >
+          Teto STD: {totalUnits}
+        </span>
+        <span
           data-testid={`rules-summary-ceiling-${roomId}`}
           className="rounded-full border border-slate-100 bg-white px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-slate-500"
         >
-          4 pessoas: até {fourGuestCeiling}
+          Quádruplo: até {fourGuestCeiling}
         </span>
         <button
           type="button"
@@ -133,6 +139,16 @@ export const InventoryRulesPanel: React.FC<InventoryRulesPanelProps> = ({
       {open && (
         <div className="w-full min-w-[320px] rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex flex-wrap gap-8">
+            <div className="flex flex-col gap-1" data-testid={`rules-std-${roomId}`}>
+              <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Teto STD</span>
+              <span data-testid={`rules-std-value-${roomId}`} className="text-lg font-black text-slate-800">
+                {totalUnits}
+              </span>
+              <span className="max-w-[260px] text-[11px] leading-snug text-slate-500">
+                Todos os {totalUnits} quartos do tipo. O site nunca vende mais que o Hospedin mostra livre, menos a margem.
+                Para mudar esse número, use Admin &gt; Quartos.
+              </span>
+            </div>
             <Stepper
               label="Margem de segurança"
               testId={`rules-margin-${roomId}`}
@@ -142,12 +158,12 @@ export const InventoryRulesPanel: React.FC<InventoryRulesPanelProps> = ({
               hint={`Quartos livres no Hospedin que o site não vende. Com margem ${draftMargin}, se o Hospedin mostrar ${totalUnits} livres o site vende ${sellsExample}.`}
             />
             <Stepper
-              label="Teto de 4 pessoas"
+              label="Teto do quarto quádruplo"
               testId={`rules-ceiling-${roomId}`}
               value={draftCeiling}
               max={totalUnits}
               onChange={setDraftCeiling}
-              hint={`Quantos dos ${totalUnits} quartos podem ser vendidos para 4 pessoas. 0 fecha a venda para 4 neste tipo.`}
+              hint={`Quantos dos ${totalUnits} quartos recebem 4 pessoas (cama de casal + beliche ou solteiro). É um pedaço do teto STD, não se soma a ele. 0 fecha a venda para 4 neste tipo.`}
             />
           </div>
 

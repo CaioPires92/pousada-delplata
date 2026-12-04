@@ -12,7 +12,11 @@ describe('InventoryRulesPanel', () => {
   it('mostra as regras atuais no resumo e nos controles', () => {
     setup();
     expect(screen.getByTestId('rules-summary-margin-sup').textContent).toContain('−1');
+    expect(screen.getByTestId('rules-summary-std-sup').textContent).toContain('6');
     expect(screen.getByTestId('rules-summary-ceiling-sup').textContent).toContain('até 2');
+    expect(screen.getByTestId('rules-std-value-sup').textContent).toBe('6');
+    expect(screen.getByText('Teto STD')).toBeTruthy();
+    expect(screen.getByText('Teto do quarto quádruplo')).toBeTruthy();
     expect(screen.getByTestId('rules-margin-sup-value').textContent).toBe('1');
     expect((screen.getByTestId('rules-save-sup') as HTMLButtonElement).disabled).toBe(true);
   });
@@ -40,5 +44,12 @@ describe('InventoryRulesPanel', () => {
     for (let i = 0; i < 8; i += 1) fireEvent.click(screen.getByTestId('rules-ceiling-sup-plus'));
     expect(screen.getByTestId('rules-ceiling-sup-value').textContent).toBe('6');
     expect((screen.getByTestId('rules-ceiling-sup-plus') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('o teto STD é só leitura: não tem botão de mais nem de menos', () => {
+    setup();
+    expect(screen.queryByTestId('rules-std-sup-plus')).toBeNull();
+    expect(screen.queryByTestId('rules-std-sup-minus')).toBeNull();
+    expect(screen.getByLabelText('Aumentar Teto do quarto quádruplo')).toBeTruthy();
   });
 });
