@@ -20,13 +20,13 @@ Como manter:
 ### 1. Espelhamento do motor: conferir depois do merge
 - PR #6 mesclado em 2026-11-14 (`a7909d5`), deploy de produção Ready. A busca responde em produção e, com pets, só oferece Térreo, Chalé e Anexo.
 - [ ] Fazer uma reserva de teste com cartão e conferir que vai para o Checkout Pro e volta confirmada.
-- [ ] Conferir no painel do Mercado Pago que o webhook aponta para `https://www.pousadadelplata.com.br/api/webhooks/mercadopago`.
+- [x] 2026-12-04 (conferido no painel do MP, 100% entregues): Conferir no painel do Mercado Pago que o webhook aponta para `https://www.pousadadelplata.com.br/api/webhooks/mercadopago`.
 
 ### 2. Reservas que não chegam ao pagamento (investigar)
 - 2026-12-04: auditoria das recusas do Mercado Pago (skill `auditoria-recusas-mercadopago`), só leitura: relatório em `docs/auditorias/2026-12-04-recusas-mercado-pago.md`. O site já manda ao MP nome, sobrenome, e-mail, telefone, CPF, categoria `travels`, `external_reference` e device id; falta só o endereço (decidido não pedir por enquanto). O gargalo é antes do MP: reservas que nem tentam pagar.
 - 2026-12-04: nova página **`/admin/pagamentos`** (Financeiro → Pagamentos e recusas): funil por período (criadas → abriram o MP → tentaram → pagas) e cada tentativa com o motivo da recusa traduzido e as parcelas, lidos da tabela `PaymentAttempt` que o webhook já gravava.
 - [ ] Abrir `/admin/pagamentos` em produção depois do deploy e ver onde as reservas param (não foi vista com dados reais).
-- [ ] Conferir no painel do MP que o webhook aponta para `/api/webhooks/mercadopago` (não há chamada ao webhook nos logs dos últimos 14 dias, o que bate com zero tentativas, mas não prova a URL). `MP_WEBHOOK_SECRET` está definido em produção (conferido pela Vercel CLI); `NEXT_PUBLIC_ENABLE_TEST_PAYMENTS=false`; o valor de `ENABLE_TEST_PAYMENTS` é sensível e não dá para ler: conferir no painel que é `false`.
+- [x] 2026-12-04: webhook conferido no painel do MP (URL `https://www.pousadadelplata.com.br/api/webhooks/mercadopago`, 100% entregues; `payment.created` de 03/12 13:45 entregue com 200) e nos logs da Vercel (`MP_WEBHOOK_PROCESSED`). `MP_WEBHOOK_SECRET` definido; `ENABLE_TEST_PAYMENTS=false` em produção, agora visível (não sensível) na Vercel.
 - Espera de até 10 s pelo device id antes de abrir o MP: só acontece se o script de segurança do MP ainda não carregou (ele começa a carregar ao abrir `/reservar`; se falhar, a espera acaba na hora). Mantida, porque o device id ajuda o antifraude; o evento `reservation_funnel` com `step=payment_device_id` no GA mostra quando ele não chega.
 - 2026-11-18: desde o deploy (2026-11-14) houve 1 reserva (2026-11-16, R$ 309). Ela abriu o Checkout Pro, mas não houve nenhuma tentativa no MP e a reserva expirou. Ainda não há confirmações desde 2026-10-27.
 - Entre 2026-11-02 e 2026-11-13 foram 9 reservas criadas e nenhuma tentativa de pagamento no Mercado Pago (consultado por `external_reference`). O último pagamento é de 2026-10-27.
