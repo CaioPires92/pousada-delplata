@@ -4,6 +4,7 @@ import React, { useRef, useState } from 'react';
 import { RateCard } from './RateCard';
 import { getHorizontalSelection } from '../inventory-grid';
 import { cn } from '@/lib/utils';
+import { InventoryRulesPanel, type InventoryRulesSaveResult, type InventoryRulesValues } from './InventoryRulesPanel';
 
 interface RoomRowProps {
   roomType: {
@@ -21,6 +22,11 @@ interface RoomRowProps {
   inventorySelection: any;
   is4PNA?: boolean;
   show4P?: boolean;
+  /** Volta o estoque de 4 pessoas de um dia ao automático (Hospedin). */
+  onFourGuestReset?: (date: string) => void;
+  /** Regras de estoque do tipo (margem e teto de 4 pessoas), editáveis no cabeçalho. */
+  inventoryRules?: { totalUnits: number; margin: number; fourGuestCeiling: number };
+  onSaveInventoryRules?: (values: InventoryRulesValues) => Promise<InventoryRulesSaveResult>;
 }
 
 export const RoomRow: React.FC<RoomRowProps> = ({
@@ -34,6 +40,9 @@ export const RoomRow: React.FC<RoomRowProps> = ({
   inventorySelection,
   is4PNA = false,
   show4P = true,
+  onFourGuestReset,
+  inventoryRules,
+  onSaveInventoryRules,
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -76,13 +85,22 @@ export const RoomRow: React.FC<RoomRowProps> = ({
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-8">
       {/* Room Header Banner */}
-      <div className="bg-slate-50 px-6 py-3 border-b border-slate-200 flex items-center justify-between">
+      <div className="bg-slate-50 px-6 py-3 border-b border-slate-200 flex items-start justify-between gap-4">
         <div className="flex items-center gap-4">
           <h3 className="text-sm font-black text-slate-800 uppercase tracking-wider">{roomType.name}</h3>
           <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest bg-white px-2 py-0.5 rounded-full border border-slate-100">
              Capacidade: {roomType.capacity} pessoas
           </span>
         </div>
+        {inventoryRules && onSaveInventoryRules && (
+          <InventoryRulesPanel
+            roomId={roomType.id}
+            totalUnits={inventoryRules.totalUnits}
+            fourGuestCeiling={inventoryRules.fourGuestCeiling}
+            margin={inventoryRules.margin}
+            onSave={onSaveInventoryRules}
+          />
+        )}
       </div>
 
       <div className="flex">
@@ -105,7 +123,7 @@ export const RoomRow: React.FC<RoomRowProps> = ({
           </div>
           {show4P && (
             <div className="h-12 border-b border-slate-100 flex items-center px-4">
-              <span className="text-[9px] font-black text-slate-400 uppercase">4P</span>
+              <span className="text-[9px] font-black text-slate-400 uppercase">4 pessoas</span>
             </div>
           )}
           <div className="h-12 border-b border-slate-100 flex items-center px-4">
@@ -186,6 +204,8 @@ export const RoomRow: React.FC<RoomRowProps> = ({
                   ctd={ctd}
                   is4PNA={is4PNA}
                   show4P={show4P}
+                  source4P={data.fourGuestInventorySource}
+                  onReset4P={onFourGuestReset ? () => onFourGuestReset(date) : undefined}
                   selectedFields={selectedFields}
                   onStatusToggle={() => onRateUpdate(date, 'stopSell', !data.stopSell)}
                   onInventorySTDChange={(val) => onRateUpdate(date, 'inventory', val)}

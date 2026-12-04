@@ -2,7 +2,8 @@ import { addDays, format } from 'date-fns';
 
 import prisma from '@/lib/prisma';
 import { hospedinV3, isHospedinV3Configured } from '@/lib/hospedin';
-import { clampInventory, getAutomaticInventory, getEffectiveInventory } from '@/lib/inventory-policy';
+import { syncFourGuestInventory } from '@/lib/hospedin-four-guest';
+import { clampInventory, getAutomaticInventory, getEffectiveInventory, normalizeSafetyMargin } from '@/lib/inventory-policy';
 
 type SyncHospedinOptions = {
   beginDate: string;
@@ -67,6 +68,7 @@ export async function syncHospedinAvailability(options: SyncHospedinOptions) {
         );
       }
 
+      const margin = normalizeSafetyMargin(room.inventoryMargin);
       const dateKeys = days.map((day) => day.date).sort();
       const existingAdjustments = await prisma.inventoryAdjustment.findMany({
         where: {
@@ -99,11 +101,12 @@ export async function syncHospedinAvailability(options: SyncHospedinOptions) {
         const existing = existingByDate.get(dateKey);
         const hospedinUnits = clampInventory(day.availability, room.totalUnits);
         const manualOverrideUnits = existing?.manualOverrideUnits ?? null;
-        const automaticUnits = getAutomaticInventory(hospedinUnits, room.totalUnits);
+        const automaticUnits = getAutomaticInventory(hospedinUnits, room.totalUnits, margin);
         const availableUnits = getEffectiveInventory({
           hospedinUnits,
           manualOverrideUnits,
           capacity: room.totalUnits,
+          margin,
         });
         const occupiedUnits = Math.max(0, room.totalUnits - hospedinUnits);
 
@@ -195,11 +198,16 @@ export async function syncHospedinAvailability(options: SyncHospedinOptions) {
         });
       }
 
+      // Estoque de 4 hóspedes (desligado por padrão). Falha aqui não desfaz o estoque padrão acima:
+      // vem no resultado como `fourGuest.error`.
+      const fourGuest = await syncFourGuestInventory(room, options.beginDate, options.endDate);
+
       return {
         roomName: room.name,
         daysSynced: days.length,
         daysChanged: newRows.length + changedExistingRows.length,
         manualOverrides,
+        ...(fourGuest.mode !== 'off' ? { fourGuest } : {}),
       };
     } catch (error) {
       return {

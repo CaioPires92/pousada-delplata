@@ -98,6 +98,33 @@ describe('SearchWidget', () => {
     await waitFor(() => expect(screen.getByTestId('checkout-popover')).toBeInTheDocument());
   }, 15000);
 
+  it('ao escolher o check-in, abre sozinho o calendário do check-out já com o dia seguinte e deixa escolher outro dia', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 5, 10, 12, 0, 0));
+    render(<SearchWidget uiPreset="hero" />);
+    const newCheckIn = addDays(new Date(), 10);
+    const laterCheckOut = addDays(newCheckIn, 4);
+
+    fireEvent.click(screen.getByTestId('checkin-trigger'));
+    fireEvent.click(
+      document.querySelector<HTMLButtonElement>(`[data-day="${format(newCheckIn, 'yyyy-MM-dd')}"] button`)!,
+    );
+
+    await waitFor(() => expect(screen.getByTestId('checkout-popover')).toBeInTheDocument());
+    expect(screen.queryByTestId('checkin-popover')).not.toBeInTheDocument();
+    expect(screen.getByTestId('checkout-trigger')).toHaveTextContent(
+      format(addDays(newCheckIn, 1), 'dd MMM yyyy', { locale: ptBR }),
+    );
+
+    // O hóspede ainda pode trocar para outro dia.
+    fireEvent.click(
+      document.querySelector<HTMLButtonElement>(`[data-day="${format(laterCheckOut, 'yyyy-MM-dd')}"] button`)!,
+    );
+    expect(screen.getByTestId('checkout-trigger')).toHaveTextContent(
+      format(laterCheckOut, 'dd MMM yyyy', { locale: ptBR }),
+    );
+  }, 15000);
+
   it('permite pesquisar para três adultos (lotação máxima de adultos)', async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,

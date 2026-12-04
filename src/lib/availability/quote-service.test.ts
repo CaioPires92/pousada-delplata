@@ -237,7 +237,7 @@ describe("queryAvailabilityQuote", () => {
     }));
   });
 
-  it("booking already in Hospedin frees the general stock but still uses the 4-guest stock", async () => {
+  it("booking already in Hospedin frees both the general and the 4-guest stock (Hospedin already discounts it)", async () => {
     const registered = {
       roomTypeId: "room-1",
       checkIn: new Date("2026-06-15T00:00:00Z"),
@@ -256,8 +256,23 @@ describe("queryAvailabilityQuote", () => {
     // Estoque geral: o Hospedin já descontou, então o site não conta de novo.
     const couple = await query(2);
     expect(couple.ok && couple.options.map(option => option.remainingUnits)).toEqual([1]);
-    // Estoque de 4 (só do site): continua ocupado.
+    // Estoque de 4: também vem do Hospedin, então a reserva já lançada não desconta de novo.
     const family = await query(4);
+    expect(family.ok && family.options.map(option => option.remainingUnits)).toEqual([1]);
+  });
+
+  it("booking NOT yet in Hospedin still discounts the 4-guest stock (only the site knows it)", async () => {
+    const client = fakeClient();
+    client.roomType.findMany.mockResolvedValue([room({ totalUnits: 1, inventoryFor4Guests: 1 })]);
+    client.booking.findMany.mockResolvedValue([{
+      roomTypeId: "room-1",
+      checkIn: new Date("2026-06-15T00:00:00Z"),
+      checkOut: new Date("2026-06-17T00:00:00Z"),
+      adults: 4,
+      childrenAges: "[]",
+      hospedinRegisteredAt: null,
+    }]);
+    const family = await queryAvailabilityQuote({ checkin: "2026-06-15", checkout: "2026-06-17", adults: 4, childrenAges: [] }, client);
     expect(family.ok && family.options).toEqual([]);
   });
 });

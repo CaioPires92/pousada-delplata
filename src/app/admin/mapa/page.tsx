@@ -54,6 +54,8 @@ interface RoomType {
     basePrice: number;
     capacity: number;
     inventoryFor4Guests?: number;
+    totalUnits?: number;
+    inventoryMargin?: number;
 }
 
     interface CalendarData {
@@ -73,6 +75,8 @@ interface RoomType {
         fourGuestCapacityTotal?: number;
         bookingsFor4GuestsCount?: number;
         isFourGuestAdjusted?: boolean;
+        fourGuestHospedinUnits?: number | null;
+        fourGuestInventorySource?: 'manual' | 'hospedin' | 'capacity';
         isAdjusted: boolean;
         inventorySource?: 'manual' | 'hospedin' | 'capacity';
         hospedinUnits?: number | null;
@@ -117,6 +121,37 @@ type InventoryOverrideWarning = {
     automaticAvailable: number;
     safetyBuffer: number;
 };
+
+type FourGuestSyncReportItem = {
+    roomName: string;
+    kind: 'info' | 'error';
+    message: string;
+    preview: Array<{ date: string; before: number | null; after: number; hospedinUnits: number; manual: number | null }>;
+};
+
+/** Resumo do estoque de 4 pessoas por tipo de quarto: só o que importa (ensaio, erro ou tipo pulado). */
+function buildFourGuestSyncReport(results: any[]): FourGuestSyncReportItem[] {
+    const items: FourGuestSyncReportItem[] = [];
+    for (const result of results) {
+        const fg = result?.fourGuest;
+        if (!fg) continue;
+        const roomName = String(result.roomName ?? '');
+        if (fg.error) {
+            items.push({ roomName, kind: 'error', message: `Erro ao ler os quartos de 4: ${fg.error}`, preview: [] });
+        } else if (fg.skipped) {
+            items.push({ roomName, kind: 'info', message: `Pulado: ${fg.skipped}`, preview: [] });
+        } else if (fg.mode === 'dry-run') {
+            const assumed = fg.capacityAssumed ? ' O teto do quarto está em 0: o ensaio usou o total de quartos de 4 como teto.' : '';
+            items.push({
+                roomName,
+                kind: 'info',
+                message: `ENSAIO (nada foi gravado). ${fg.daysChanged} dia(s) mudariam, de ${fg.daysSynced} lidos.${assumed}`,
+                preview: Array.isArray(fg.preview) ? fg.preview : [],
+            });
+        }
+    }
+    return items;
+}
 
 type HospedinSyncWarning = {
     roomName: string;
@@ -480,6 +515,7 @@ export default function MapaReservas() {
     const [isSyncing, setIsSyncing] = useState(false);
     const [inventoryOverrideWarning, setInventoryOverrideWarning] = useState<InventoryOverrideWarning | null>(null);
     const [hospedinSyncWarnings, setHospedinSyncWarnings] = useState<HospedinSyncWarning[]>([]);
+    const [fourGuestSyncReport, setFourGuestSyncReport] = useState<FourGuestSyncReportItem[]>([]);
 
     const handleHospedinSync = async () => {
         setIsSyncing(true);
@@ -536,6 +572,7 @@ export default function MapaReservas() {
                 // Refresh data
                 await fetchRates();
                 setHospedinSyncWarnings(syncWarnings);
+                setFourGuestSyncReport(buildFourGuestSyncReport(syncResults));
             } else {
                 showToast('error', data.error || 'Erro na sincronização');
             }
@@ -696,6 +733,61 @@ export default function MapaReservas() {
             if (data && typeof data === 'object' && (data as any).appliedLimit) {
                 showToast('info', `Ajuste do quadruplo limitado por reservas em ${dateStr}.`);
             }
+        } finally {
+            setUpdatingFourGuestInventory(null);
+        }
+    };
+
+    const saveInventoryRules = async (
+        roomTypeId: string,
+        values: { inventoryFor4Guests: number; inventoryMargin: number },
+    ) => {
+        const res = await fetch('/api/admin/inventory/rules', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ roomTypeId, ...values }),
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+            throw new Error(data?.error || 'Não foi possível salvar as regras de estoque.');
+        }
+        setRoomTypes((current) => current.map((room) => (
+            room.id === roomTypeId
+                ? { ...room, inventoryFor4Guests: data.inventoryFor4Guests, inventoryMargin: data.inventoryMargin }
+                : room
+        )));
+        await fetchRates();
+        const days = Number(data.standardDays || 0);
+        return {
+            message: `Regras salvas. Estoque recalculado em ${days} ${days === 1 ? 'dia' : 'dias'}; ajustes manuais foram mantidos.`,
+            warning: data.needsSync
+                ? 'Você aumentou o teto de 4 pessoas: aperte "Sincronizar" para trazer do Hospedin a disponibilidade dos quartos de 4.'
+                : undefined,
+        };
+    };
+
+    const resetFourGuestToAutomatic = async (dateStr: string, roomTypeId?: string) => {
+        const effectiveRoomId = roomTypeId || selectedRoomId;
+        if (!effectiveRoomId || effectiveRoomId === ALL_ROOMS_VALUE) return;
+        setUpdatingFourGuestInventory(`${effectiveRoomId}:${dateStr}`);
+        try {
+            const res = await fetch('/api/admin/inventory', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    roomTypeId: effectiveRoomId,
+                    date: dateStr,
+                    totalUnits: 0,
+                    inventoryType: 'fourGuests',
+                    resetManualOverride: true,
+                }),
+            });
+            if (!res.ok) throw new Error('Falha ao voltar o estoque de 4 pessoas ao automático');
+            await fetchRates();
+            showToast('success', 'Ajuste manual removido. Estoque de 4 pessoas volta ao automático do Hospedin.');
+        } catch (error) {
+            console.error(error);
+            showToast('error', 'Não foi possível voltar o estoque de 4 pessoas ao automático.');
         } finally {
             setUpdatingFourGuestInventory(null);
         }
@@ -1573,7 +1665,14 @@ export default function MapaReservas() {
                                 onDragEnter={extendInventoryDrag}
                                 inventoryDragState={inventoryDragState}
                                 inventorySelection={inventorySelection}
-                                show4P={false}
+                                show4P={(room.inventoryFor4Guests ?? 0) > 0}
+                                onFourGuestReset={(date) => resetFourGuestToAutomatic(date, room.id)}
+                                inventoryRules={{
+                                    totalUnits: Number(room.totalUnits ?? 1),
+                                    margin: Number(room.inventoryMargin ?? 1),
+                                    fourGuestCeiling: Number(room.inventoryFor4Guests ?? 0),
+                                }}
+                                onSaveInventoryRules={(values) => saveInventoryRules(room.id, values)}
                             />
                         ))}
                     </div>
@@ -1627,6 +1726,46 @@ export default function MapaReservas() {
                             <Button type="button" onClick={confirmInventoryOverride} className="bg-blue-700 hover:bg-blue-800">
                                 Manter aberto manualmente
                             </Button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {fourGuestSyncReport.length > 0 && (
+                <div className={styles.modalOverlay} data-testid="four-guest-sync-report-modal">
+                    <div
+                        className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="four-guest-sync-report-title"
+                    >
+                        <div className="border-b border-blue-100 bg-blue-50 p-6">
+                            <h2 id="four-guest-sync-report-title" className="text-lg font-black text-slate-800">
+                                Estoque de 4 pessoas (Hospedin)
+                            </h2>
+                            <p className="mt-1 text-sm text-slate-600">
+                                Resultado da leitura dos quartos de 4 no Hospedin.
+                            </p>
+                        </div>
+                        <div className="max-h-96 space-y-3 overflow-y-auto p-6">
+                            {fourGuestSyncReport.map((item) => (
+                                <div key={item.roomName} className="rounded-xl border border-slate-200 p-4 text-sm">
+                                    <strong className="block text-slate-800">{item.roomName}</strong>
+                                    <span className={item.kind === 'error' ? 'text-red-700' : 'text-slate-600'}>{item.message}</span>
+                                    {item.preview.length > 0 && (
+                                        <ul className="mt-2 space-y-1 text-xs text-slate-600">
+                                            {item.preview.map((row) => (
+                                                <li key={row.date}>
+                                                    {format(parseISO(row.date), 'dd/MM')}: {row.before ?? '—'} → <strong>{row.after}</strong> (Hospedin: {row.hospedinUnits} quarto(s) de 4 livre(s){row.manual !== null ? `, manual: ${row.manual}` : ''})
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                        <div className="flex justify-end border-t border-slate-100 bg-slate-50 p-5">
+                            <Button type="button" onClick={() => setFourGuestSyncReport([])}>Entendi</Button>
                         </div>
                     </div>
                 </div>

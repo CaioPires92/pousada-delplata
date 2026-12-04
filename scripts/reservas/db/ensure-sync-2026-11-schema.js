@@ -7,7 +7,7 @@
 //     --dry-run --allow-remote --confirm-host=<host do DATABASE_URL>
 //   (confira a lista) e depois troque --dry-run por --confirm=YES
 //
-// Equivale às migrações 20261015120000 .. 20261112220000.
+// Equivale às migrações 20261015120000 .. 20261112220000 e 20261202120000 (estoque de 4 hóspedes pelo Hospedin) e 20261202130000 (aviso de falha do envio ao Hospedin) e 20261203120000 (margem de segurança por tipo de quarto).
 const { createClient } = require('@libsql/client');
 require('dotenv').config();
 const {
@@ -68,6 +68,9 @@ const TABLES = [
 const COLUMNS = [
     { table: 'Booking', column: 'hospedinReservationId', type: 'TEXT' },
     { table: 'Booking', column: 'hospedinRegisteredAt', type: 'DATETIME' },
+    { table: 'Booking', column: 'hospedinPushFailedAt', type: 'DATETIME' },
+    { table: 'Booking', column: 'hospedinPushAlertedAt', type: 'DATETIME' },
+    { table: 'RoomType', column: 'inventoryMargin', type: 'INTEGER NOT NULL DEFAULT 1' },
     { table: 'Booking', column: 'pets', type: 'INTEGER NOT NULL DEFAULT 0' },
     { table: 'Booking', column: 'promotionId', type: 'TEXT' },
     { table: 'Booking', column: 'promotionName', type: 'TEXT' },
@@ -77,6 +80,9 @@ const COLUMNS = [
     { table: 'InventoryAdjustment', column: 'hospedinUnits', type: 'INTEGER' },
     { table: 'InventoryAdjustment', column: 'manualOverrideUnits', type: 'INTEGER' },
     { table: 'InventoryAdjustment', column: 'hospedinSyncedAt', type: 'DATETIME' },
+    { table: 'FourGuestInventoryAdjustment', column: 'hospedinUnits', type: 'INTEGER' },
+    { table: 'FourGuestInventoryAdjustment', column: 'manualOverrideUnits', type: 'INTEGER' },
+    { table: 'FourGuestInventoryAdjustment', column: 'hospedinSyncedAt', type: 'DATETIME' },
     { table: 'Promotion', column: 'allowedCouponIds', type: 'TEXT' },
     { table: 'Promotion', column: 'allowedPromotionIds', type: 'TEXT' },
     { table: 'Promotion', column: 'stackWithPromotions', type: 'BOOLEAN NOT NULL DEFAULT false' },

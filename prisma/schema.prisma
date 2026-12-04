@@ -15,6 +15,7 @@ model RoomType {
   capacity                      Int
   maxGuests                     Int                            @default(3)
   inventoryFor4Guests           Int                            @default(0)
+  inventoryMargin               Int                            @default(1)
   includedAdults                Int                            @default(2)
   totalUnits                    Int                            @default(1)
   basePrice                     Decimal
@@ -75,14 +76,17 @@ model InventoryAdjustment {
 }
 
 model FourGuestInventoryAdjustment {
-  id         String   @id @default(uuid())
-  roomTypeId String
-  date       DateTime
-  dateKey    String
-  totalUnits Int
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-  roomType   RoomType @relation(fields: [roomTypeId], references: [id])
+  id                  String    @id @default(uuid())
+  roomTypeId          String
+  date                DateTime
+  dateKey             String
+  totalUnits          Int
+  hospedinUnits       Int?
+  manualOverrideUnits Int?
+  hospedinSyncedAt    DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  roomType            RoomType  @relation(fields: [roomTypeId], references: [id])
 
   @@unique([roomTypeId, dateKey])
   @@index([dateKey])
@@ -131,6 +135,8 @@ model Booking {
   checkoutConfirmedAt     DateTime?
   hospedinReservationId   String?
   hospedinRegisteredAt    DateTime?
+  hospedinPushFailedAt    DateTime?
+  hospedinPushAlertedAt   DateTime?
   createdAt               DateTime          @default(now())
   updatedAt               DateTime          @updatedAt
   roomType                RoomType          @relation(fields: [roomTypeId], references: [id])

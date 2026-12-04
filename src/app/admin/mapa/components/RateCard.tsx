@@ -18,6 +18,9 @@ interface RateCardProps {
   ctd: boolean;
   is4PNA?: boolean;
   show4P?: boolean;
+  /** Origem do valor de 4P: `manual` (você ajustou) vence o automático do Hospedin. */
+  source4P?: 'manual' | 'hospedin' | 'capacity';
+  onReset4P?: () => void;
   onStatusToggle: () => void;
   onInventorySTDChange: (val: number) => void;
   onInventory4PChange: (val: number) => void;
@@ -43,6 +46,8 @@ export const RateCard: React.FC<RateCardProps> = ({
   ctd,
   is4PNA = false,
   show4P = true,
+  source4P,
+  onReset4P,
   onStatusToggle,
   onInventorySTDChange,
   onInventory4PChange,
@@ -178,7 +183,7 @@ export const RateCard: React.FC<RateCardProps> = ({
           onMouseEnter={(e) => onDragEnter?.(e, 'fourGuestInventory')}
           data-inventory-selection-cell="true"
           className={cn(
-            "h-12 flex items-center justify-center border-b border-slate-100 px-2 cursor-cell select-none",
+            "relative h-12 flex items-center justify-center border-b border-slate-100 px-2 cursor-cell select-none",
             selectedFields.includes('fourGuestInventory') && styles.inventorySelectionCell
           )}
         >
@@ -191,6 +196,20 @@ export const RateCard: React.FC<RateCardProps> = ({
             isNA={is4PNA}
             hideLabel
           />
+          {source4P === 'manual' && onReset4P && (
+            <button
+              type="button"
+              onClick={onReset4P}
+              disabled={disabled}
+              data-no-drag="true"
+              title="Ajuste manual. Clique para voltar ao automático (Hospedin)."
+              aria-label="Voltar o estoque de 4 pessoas ao automático"
+              data-testid={testIdPrefix ? `reset-4p-${testIdPrefix}` : undefined}
+              className="absolute right-1 top-0.5 rounded px-1 text-[8px] font-black uppercase text-blue-700 hover:bg-blue-50"
+            >
+              manual ↺
+            </button>
+          )}
         </div>
       )}
 

@@ -240,4 +240,3 @@ describe('Admin Calendar API', () => {
         expect(data[0].isFourGuestAdjusted).toBe(true);
     });
 });
-
