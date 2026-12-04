@@ -1,6 +1,8 @@
 # Handoff: aplicar as 6 colunas no Turso de produção (2026-12-04)
 
-Contexto para retomar em outra conversa (a que roda no computador do usuário, com o Turso CLI logado). **Nada foi aplicado ainda**: o item 9 do `PENDENCIAS.md` continua aberto.
+Contexto para retomar em outra conversa (a que roda no computador do usuário, com o Turso CLI logado). ~~**Nada foi aplicado ainda**: o item 9 do `PENDENCIAS.md` continua aberto.~~
+
+> **Concluído em 2026-12-03:** as 6 colunas foram aplicadas no banco `pousada-delplata` (ensaio, aplicação e segundo ensaio limpo). Evidência no item 9 do `PENDENCIAS.md`. Este roteiro fica como histórico; não precisa ser executado de novo.
 
 ## Situação
 - Branch: `claude/vibrant-archimedes-xeh4yc` (código do commit `c97ae64`).
