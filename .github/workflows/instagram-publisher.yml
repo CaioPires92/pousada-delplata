@@ -1,0 +1,29 @@
+name: Publicar no Instagram
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: instagram-publisher
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  publish:
+    # Só roda quando a publicação automática for ligada (Settings > Variables > INSTAGRAM_PUBLISH_ENABLED = true).
+    if: ${{ vars.INSTAGRAM_PUBLISH_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Publicar o que está aprovado e vencido
+        env:
+          SECRET: ${{ secrets.HOSPEDIN_CRON_SECRET }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://www.pousadadelplata.com.br' }}
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 90 \
+            --retry 2 --retry-delay 20 \
+            -H "Authorization: Bearer ${SECRET}" \
+            "${SITE_URL}/api/cron/instagram?limit=5"

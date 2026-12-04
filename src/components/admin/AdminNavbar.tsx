@@ -16,7 +16,8 @@ import {
     ChevronLeft,
     ChevronRight,
     CreditCard,
-    MessageCircle
+    MessageCircle,
+    Instagram
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -57,6 +58,12 @@ export default function AdminNavbar({ isCollapsed = false, onToggle }: AdminNavb
                 { href: '/admin/reserva-manual', label: 'Reserva Manual', icon: PlusCircle },
                 { href: '/admin/checkin-online', label: 'Check-in online', icon: MessageCircle },
                 { href: '/admin/quartos', label: 'Quartos', icon: Home },
+            ],
+        },
+        {
+            label: 'Divulgação',
+            items: [
+                { href: '/admin/social', label: 'Instagram', icon: Instagram },
             ],
         },
         {

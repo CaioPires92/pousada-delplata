@@ -3,7 +3,7 @@
 **Esta é a única lista de pendências do repositório.** Os agentes (Claude Code e Codex) leem este arquivo a cada pedido de alteração e lembram o que está aberto (ver `CLAUDE.md` e `AGENTS.md`). Em 2026-11-27 ela absorveu o antigo `docs/PENDENCIAS.md` (backlog do motor, levantamento de 2026-11-21) e o antigo `todo.md` (melhorias do fluxo de pagamento); os originais ficam em `docs/root-legacy/` com o texto completo.
 
 Como ler:
-- **Abertas (1 a 8):** o que está em andamento agora, com o contexto mais recente (site, novo layout, motor, Hospedin).
+- **Abertas (1 a 10):** o que está em andamento agora, com o contexto mais recente (site, novo layout, motor, Hospedin, divulgação).
 - **Backlog do motor e da operação (B1 a B13):** o levantamento de 2026-11-21: pagamento, crons, backup, segurança, e-mail, testes, domínio e SEO, branches. Os temas que repetem os itens 2, 3, 4, 5 e 6 acima valem pelo item numerado (mais recente).
 - **Fluxo de pagamento (C1 a C5):** o que sobrou do `todo.md`.
 - **Concluídas:** por data.
@@ -105,6 +105,15 @@ Como manter:
 - [x] 2026-12-02: reserva de menos de 4 pessoas passa a tentar antes os quartos que NÃO recebem 4 (`pickFreeRoom`), para não gastar um quarto de 4 que o site ainda vende para 4. Antes só a reserva de 4 tinha preferência, e as outras seguiam a ordem da API.
 - [x] 2026-12-03: **margem de segurança e teto de 4 pessoas editáveis no mapa** (antes a margem era fixa no código). Cada acomodação tem, no cabeçalho, "Regras de estoque" com a margem (0 a total de quartos) e o teto de 4 pessoas; mostra as regras atuais, "alterações não salvas", resultado do salvar e avisos (margem 0 vende o último quarto livre; teto maior só vale depois de Sincronizar). Salvar recalcula hoje em diante os dias que seguem o Hospedin; ajuste manual nunca é tocado. Rota `PUT /api/admin/inventory/rules`; margem em `RoomType.inventoryMargin`. A margem vale para o estoque padrão e o de 4. Ainda não conferido no navegador nem em produção.
 - Limite conhecido: entre duas sincronizações o site não sabe qual quarto uma reserva de 3 usou; a margem de 1 absorve isso.
+
+### 10. Agente de Instagram (branch nova, desligado)
+- Branch `feat/agente-instagram` (2026-12-04). Fila de posts (`SocialPost`), publicação pela Instagram Graph API, página **Admin → Divulgação → Instagram** (`/admin/social`) para aprovar, cron `/api/cron/instagram` chamado pelo GitHub Actions a cada 15 min, e um agente de pauta que lê a agenda de eventos da Prefeitura de Serra Negra e cria **rascunho** (sem arte: a imagem é sempre nossa). Documento: `docs/agente-instagram.md`.
+- Nada publica sem aprovação humana: rascunho nunca sai, e aprovar post sem arte é recusado. Não reposta foto de terceiro (direito autoral + termos da Meta); o conteúdo da cidade vira pauta, não repost.
+- Desligado por padrão: faltam `INSTAGRAM_BUSINESS_ACCOUNT_ID`, `INSTAGRAM_ACCESS_TOKEN` e `INSTAGRAM_PUBLISH_ENABLED=true` na Vercel, e a variável `INSTAGRAM_PUBLISH_ENABLED=true` no GitHub para o workflow disparar. O agente de pauta depende de `SOCIAL_AGENDA_WATCH_ENABLED=true`.
+- [ ] Criar/ligar a conta Comercial do Instagram a uma Página do Facebook, criar o app na Meta com `instagram_basic` + `instagram_content_publish` e gerar token de **longa duração** (token de 1 h faz o cron falhar depois).
+- [ ] Tabela `SocialPost` em produção: criada no build pelo `scripts/reservas/db/ensure-social-post-table.js` (só `CREATE TABLE IF NOT EXISTS`). Conferir no primeiro deploy. No banco local (`dev.db`) ela já foi criada em 2026-12-04; **em produção ainda não**.
+- [ ] Artes do Natal 2026 em `public/social/natal-2026/` (JPEG, 3 do feed + 3 stories). Enfileirar com `npm run social:natal` e aprovar em `/admin/social`. **Ainda não enfileiradas** (só o ensaio `npm run social:natal:dry` rodou).
+- [ ] Nada foi testado contra a API real da Meta: sem conta configurada, só os testes unitários rodaram.
 
 ## Backlog do motor e da operação (levantamento de 2026-11-21, atualizado em 2026-11-23)
 
