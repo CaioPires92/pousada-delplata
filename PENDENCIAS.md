@@ -115,14 +115,19 @@ agora chega ao servidor: `POST /api/bookings` recusa a reserva sem `termsAccepte
 navegador. O texto de cada página fica congelado em `PolicyDocument`, uma linha por versão, com hash
 sha256 (`src/lib/policies.ts`). Mesma convenção nas quatro pousadas (skill `espelho-site-booking`).
 
-- [ ] **A migração `20261128170000_policy_acceptance` é manual e não roda no deploy.** Ordem:
-      aplicar o SQL no Turso **antes** de subir o código, testado antes em banco local/restaurado.
-      Sem as tabelas, o aceite não é gravado (o código avisa no log e segue; a reserva não cai).
-- [ ] **Depois do deploy, rodar a captura** — senão o aceite não aponta para nenhum texto:
-      `node scripts/reservas/db/capturar-politicas.js --site https://www.pousadadelplata.com.br`
-      (sem `--aplicar` só mostra o que faria; com `--aplicar` grava). Repetir **a cada mudança** nas
-      páginas `/termos-e-condicoes`, `/politica-de-cancelamento` e `/politica-de-privacidade`,
-      lembrando de mudar a data de "Última atualização" na página — é ela que vira a versão.
+- [x] **Migração já aplicada no Turso de produção**, à mão, em 2026-11-28. Conferido em 2026-12-05
+      por `turso db shell`: as duas tabelas existem com exatamente o schema e os índices da migração
+      `20261128170000_policy_acceptance`. O arquivo fica no repo como registro; não precisa rodar
+      nada no banco antes de subir este código.
+- [x] **Captura já rodada e em dia**, em 2026-11-28: as 3 versões no banco
+      (`politica-de-cancelamento` v2026-11-25, `termos-e-condicoes` e `politica-de-privacidade`
+      v2026-02-12) batem com a data de "Última atualização" das páginas de hoje. Diferente do Villa
+      e do Refúgio, onde a captura ficou velha depois da régua nova de 2026-12-05.
+- [ ] **Recapturar a cada mudança** nessas três páginas, lembrando de mudar a data de "Última
+      atualização" — é ela que vira a versão:
+      `node scripts/reservas/db/capturar-politicas.js --site https://www.pousadadelplata.com.br --aplicar`
+      (sem `--aplicar` só mostra o que faria).
+- [ ] Não há nenhuma `PolicyAcceptance` gravada ainda (0 linhas): o código não está no ar.
 - [ ] Reservas feitas antes da captura ficam **sem** aceite gravado. Não dá para preencher depois de
       verdade (seria inventar prova); o que existe é a data da reserva e o texto que estava no ar.
 - [ ] A política de cancelamento do Delplata **não** foi revisada em 2026-12-05 como no Villa e no
