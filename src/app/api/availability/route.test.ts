@@ -1172,7 +1172,7 @@ describe('Availability API - Promoções automáticas', () => {
     expect(data.promotion).toMatchObject({
       id: 'promo-lm',
       discountAmount: 100,
-      badgeLabel: '🔥 Oferta de Última Hora: 10% OFF',
+      badgeLabel: '💻 Desconto do site: 10% OFF', // o hóspede vê uma promoção só
     });
     expect(data.promoApplied).toBe(false); // flag de cupom, não de promoção
   });

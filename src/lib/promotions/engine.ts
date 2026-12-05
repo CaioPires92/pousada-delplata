@@ -423,10 +423,12 @@ export function resolveBestPromotion(input: ResolvePromotionInput): ResolvedProm
     };
 }
 
-/** Nome da categoria "Reserva direta" na linha do resumo da reserva. */
-export const HIDDEN_PROMOTION_PUBLIC_NAME = 'Desconto reserva direta';
-/** A mesma categoria como etiqueta do selo (aparece junto com as campanhas visíveis). */
-export const DIRECT_BOOKING_BADGE_TAG = '🏡 Reserva direta';
+/** Nome da promoção única que o hóspede vê, qualquer que seja a combinação interna. */
+export const PUBLIC_PROMOTION_NAME = 'Desconto do site';
+/** A mesma promoção como etiqueta do selo no cartão do quarto. */
+export const PUBLIC_PROMOTION_BADGE_TAG = '💻 Desconto do site';
+/** Id da linha única no resumo da reserva (serve de chave de lista nas telas). */
+export const PUBLIC_PROMOTION_ITEM_ID = 'site-exclusive';
 
 /** Percentual para o hóspede: "31,6%" (vírgula; arredondado na primeira casa, como ele calcularia de cabeça). */
 function formatGuestPercent(percent: number) {
@@ -437,68 +439,44 @@ function roundToTenth(value: number) {
     return Math.round(value * 10) / 10;
 }
 
-const PERCENT_TOKEN = /\s*[:\-–—|·]?\s*\d+(?:[.,]\d+)?\s*%(?:\s*(?:OFF|de desconto|desconto))?/gi;
-
-/** Tira do texto o percentual escrito à mão ("🔥 Última hora: 10% OFF" → "🔥 Última hora"). */
-export function stripPercentFromLabel(label: string) {
-    return label.replace(PERCENT_TOKEN, '').replace(/[\s:\-–—|·]+$/, '').trim();
-}
-
 /**
- * Versão da promoção resolvida que pode ir para o hóspede (API pública / telas).
- * - Promoções com `showBadge: false` formam a categoria "Reserva direta" (ex.: Genius, Não
- *   reembolsável): seus descontos são SOMADOS numa linha só ("Desconto reserva direta") e o nome de
- *   cada uma nunca aparece. No selo a categoria entra como uma etiqueta ("🏡 Reserva direta").
- *   O valor do desconto não muda — só a identificação.
- * - A etiqueta mostra o percentual REAL da reserva (o que de fato foi descontado do total), não o
- *   percentual de uma promoção isolada: com descontos acumulados ou ocultos o preço cai mais do que
- *   o "10% OFF" de uma delas. Várias promoções visíveis viram uma etiqueta só ("A + B: 38,4% OFF").
- * - Os nomes das promoções visíveis perdem o percentual escrito neles (nos descontos em cascata
- *   cada linha não corresponde a "X% do total").
- * Quando há uma única promoção visível, sem ocultas e com o percentual igual ao do total, a
- * etiqueta digitada no painel é mantida exatamente como está.
+ * Versão da promoção resolvida que vai para o hóspede (API pública / telas).
+ *
+ * O hóspede vê SEMPRE **uma promoção só** — "Desconto do site" — com o desconto em reais e o
+ * percentual REAIS da reserva (a soma de tudo o que valeu na data). Decidido pelo dono em
+ * 05/12/2026; antes o selo juntava os nomes ("Oferta especial + Exclusivo do site + 🏡 Reserva
+ * direta: 25,4% OFF") e o resumo tinha uma linha por promoção.
+ *
+ * As promoções separadas (Genius, mobile, não reembolsável, campanhas de data) continuam existindo
+ * para **controle interno**: o painel mostra cada uma, e a reserva guarda o detalhe no snapshot
+ * (`promotionName` / `promotionBreakdown`, gravados a partir da promoção interna) que vai para o
+ * admin e para a observação do Hospedin. O valor do desconto não muda — só a identificação.
+ *
+ * O nome NÃO é "Exclusivo do site": esse já é o nome, no painel, da promoção `bk-site` de 5% —
+ * a paridade que mantém o site abaixo do piso do Booking. O rótulo público carrega o desconto
+ * inteiro, bem maior que esses 5%, então o mesmo nome nos dois lados confundiria a leitura.
  */
 export function toPublicPromotion(promotion: ResolvedPromotion): ResolvedPromotion {
-    const visible = promotion.items.filter((item) => item.showBadge);
-    const hidden = promotion.items.filter((item) => !item.showBadge);
-
     const eligibleAmount =
         promotion.eligibleAmount ?? (promotion.discountPercent > 0 ? (promotion.discountAmount * 100) / promotion.discountPercent : 0);
     const totalPercent = eligibleAmount > 0 ? (promotion.discountAmount / eligibleAmount) * 100 : promotion.discountPercent;
-
-    if (hidden.length === 0 && visible.length === 1 && Math.abs(totalPercent - visible[0].discountPercent) < 0.05) {
-        return promotion;
-    }
-
-    const items: ResolvedPromotionItem[] = visible.map((item) => ({
-        ...item,
-        name: stripPercentFromLabel(item.name) || item.name,
-    }));
-
-    if (hidden.length > 0) {
-        const hiddenAmount = roundMoney(hidden.reduce((sum, item) => sum + item.discountAmount, 0));
-        items.push({
-            id: 'direct-booking',
-            name: HIDDEN_PROMOTION_PUBLIC_NAME,
-            showBadge: false,
-            type: 'CUSTOM',
-            badgeLabel: '',
-            discountPercent: eligibleAmount > 0 ? roundMoney((hiddenAmount / eligibleAmount) * 100) : 0,
-            discountAmount: hiddenAmount,
-        });
-    }
-
-    const tags = Array.from(
-        new Set(visible.map((item) => stripPercentFromLabel(item.badgeLabel) || stripPercentFromLabel(item.name) || 'Oferta especial'))
-    );
-    if (hidden.length > 0) tags.push(DIRECT_BOOKING_BADGE_TAG);
-    const badgeLabel = tags.length > 0 ? `${tags.join(' + ')}: ${formatGuestPercent(totalPercent)} OFF` : '';
+    const percent = roundToTenth(totalPercent);
 
     return {
         ...promotion,
-        name: items.map((item) => item.name).join(' + '),
-        badgeLabel,
-        discountPercent: roundToTenth(totalPercent),
-        items,
+        name: PUBLIC_PROMOTION_NAME,
+        badgeLabel: percent > 0 ? `${PUBLIC_PROMOTION_BADGE_TAG}: ${formatGuestPercent(totalPercent)} OFF` : PUBLIC_PROMOTION_BADGE_TAG,
+        discountPercent: percent,
+        items: [
+            {
+                id: PUBLIC_PROMOTION_ITEM_ID,
+                name: PUBLIC_PROMOTION_NAME,
+                showBadge: true,
+                type: 'CUSTOM',
+                badgeLabel: PUBLIC_PROMOTION_BADGE_TAG,
+                discountPercent: percent,
+                discountAmount: promotion.discountAmount,
+            },
+        ],
     };
 }
