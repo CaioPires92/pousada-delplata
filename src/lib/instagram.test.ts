@@ -117,6 +117,18 @@ describe('waitForContainer', () => {
         expect((error as InstagramApiError).code).toBe(190);
     });
 
+    it('turns a network failure into status 0, which the queue retries', async () => {
+        // Sem isto, falha de rede chegaria à fila como erro genérico e seria tratada como
+        // erro nosso (sem nova tentativa), perdendo o post por uma oscilação passageira.
+        vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('fetch failed'));
+        const error = await waitForContainer(CONFIG, '42', { sleep: async () => undefined }).catch(
+            (caught: unknown) => caught,
+        );
+        expect(error).toBeInstanceOf(InstagramApiError);
+        expect((error as InstagramApiError).status).toBe(0);
+        expect((error as InstagramApiError).message).toBe('fetch failed');
+    });
+
     it('asks the configured Graph version about the right container', async () => {
         const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse({ status_code: 'FINISHED' }));
         await waitForContainer(CONFIG, '42', { sleep: async () => undefined });

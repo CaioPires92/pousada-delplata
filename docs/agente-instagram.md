@@ -28,8 +28,21 @@ Não faz, de propósito:
 4. O cron publica o que está `APPROVED` com `scheduledAt` vencido.
 
 Estados: `DRAFT → APPROVED → PUBLISHING → PUBLISHED`, com `FAILED` (3 tentativas) e `CANCELED`.
-Erro de rede ou limite volta para `APPROVED` e tenta de novo; erro do nosso conteúdo vira `FAILED`
-na hora, porque repetir não resolveria.
+Erro vindo da Meta (rede, 429, 5xx) volta para `APPROVED` e tenta de novo na rodada seguinte; erro
+do nosso conteúdo (validação, banco) vira `FAILED` na hora, porque repetir não resolveria.
+
+Dois cuidados contra post perdido ou publicado em dobro:
+- **Publicação interrompida** (função cortada aos 60 s, deploy no meio) deixaria o post preso em
+  `PUBLISHING`. Cada entrada em `PUBLISHING` grava `publishingSince`, e a rodada seguinte devolve à
+  fila o que estiver parado há mais de 10 minutos (`SOCIAL_PUBLISHING_REQUEUED` no log).
+- **"Publicar agora" durante uma publicação** é recusado com 409: reaprovar um post em `PUBLISHING`
+  anularia a trava e o mesmo post sairia duas vezes no perfil.
+
+O tempo é orçado por **rodada**, não por post (`runBudgetMs`, 40 s): quando acaba, os posts restantes
+ficam para a rodada seguinte, 15 min depois, em vez de serem cortados no meio.
+
+O `curl` do workflow **não** usa `--retry`: a rota devolve 502 quando um post falha, e repetir ali
+gastaria as 3 tentativas do post em menos de um minuto.
 
 ## Variáveis (Vercel, Production)
 
@@ -74,6 +87,7 @@ Logs (`opsLog`): `SOCIAL_POST_PUBLISHED`, `SOCIAL_POST_FAILED`, `SOCIAL_FIRST_CO
 
 ## Banco
 
-Tabela `SocialPost` (migração `20261204120000_social_post`). Em produção ela é criada no build pelo
-`scripts/reservas/db/ensure-social-post-table.js` (só `CREATE TABLE IF NOT EXISTS`), mesmo padrão do
-CPF do hóspede. Nenhuma tabela existente é tocada.
+Tabela `SocialPost` (migrações `20261204120000_social_post` e
+`20261204160000_social_post_publishing_since`). Em produção ela é criada no build pelo
+`scripts/reservas/db/ensure-social-post-table.js` (`CREATE TABLE IF NOT EXISTS` e `ADD COLUMN` das
+colunas que vieram depois), mesmo padrão do CPF do hóspede. Nenhuma tabela existente é tocada.

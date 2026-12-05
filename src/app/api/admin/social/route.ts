@@ -18,6 +18,11 @@ export const maxDuration = 60;
 
 const LIST_LIMIT = 100;
 
+/** P2002 do Prisma: violação de índice único. */
+function isUniqueConstraintError(error: unknown) {
+    return Boolean(error && typeof error === 'object' && 'code' in error && (error as { code?: string }).code === 'P2002');
+}
+
 /** Lista a fila (mais recentes primeiro) e o estado da configuração. */
 export async function GET() {
     const auth = await requireAdminAuth();
@@ -79,22 +84,29 @@ export async function POST(request: Request) {
     const scheduledAt = body.scheduledAt ? new Date(body.scheduledAt) : new Date();
     if (Number.isNaN(scheduledAt.getTime())) return NextResponse.json({ error: 'data_invalida' }, { status: 400 });
 
-    const post = await prisma.socialPost.create({
-        data: {
-            kind,
-            caption,
-            firstComment: body.firstComment ? String(body.firstComment).slice(0, 2200) : null,
-            // Guarda o caminho como veio: a URL completa é montada na hora de publicar.
-            mediaUrls: JSON.stringify(rawUrls),
-            scheduledAt,
-            status: 'DRAFT',
-            source: body.source ? String(body.source).slice(0, 60) : 'manual',
-            sourceUrl: body.sourceUrl ? String(body.sourceUrl).slice(0, 500) : null,
-            sourceKey: body.sourceKey ? String(body.sourceKey).slice(0, 200) : null,
-        },
-    });
-
-    return NextResponse.json({ post }, { status: 201 });
+    try {
+        const post = await prisma.socialPost.create({
+            data: {
+                kind,
+                caption,
+                firstComment: body.firstComment ? String(body.firstComment).slice(0, 2200) : null,
+                // Guarda o caminho como veio: a URL completa é montada na hora de publicar.
+                mediaUrls: JSON.stringify(rawUrls),
+                scheduledAt,
+                status: 'DRAFT',
+                source: body.source ? String(body.source).slice(0, 60) : 'manual',
+                sourceUrl: body.sourceUrl ? String(body.sourceUrl).slice(0, 500) : null,
+                sourceKey: body.sourceKey ? String(body.sourceKey).slice(0, 200) : null,
+            },
+        });
+        return NextResponse.json({ post }, { status: 201 });
+    } catch (error) {
+        // `sourceKey` é único: chave repetida é conflito, não erro do servidor.
+        if (isUniqueConstraintError(error)) {
+            return NextResponse.json({ error: 'source_key_ja_existe' }, { status: 409 });
+        }
+        throw error;
+    }
 }
 
 type PatchBody = {
@@ -170,11 +182,18 @@ export async function PATCH(request: Request) {
             if (!isInstagramPublishEnabled()) {
                 return NextResponse.json({ error: 'publicacao_desligada' }, { status: 503 });
             }
+            // Post já em publicação não pode ser reaprovado: isso anularia a trava do
+            // `publishPost` e o cron e o admin publicariam o mesmo post duas vezes.
+            if (post.status === 'PUBLISHING') return NextResponse.json({ error: 'post_em_publicacao' }, { status: 409 });
+            const problems = publishabilityProblems(post);
+            if (problems.length > 0) return NextResponse.json({ error: 'post_incompleto', problems }, { status: 400 });
             // Publicar na hora é aprovar com data de agora e chamar o mesmo caminho do cron.
-            await prisma.socialPost.update({
-                where: { id },
+            // `updateMany` com o status esperado evita a corrida com o cron entre a leitura e aqui.
+            const taken = await prisma.socialPost.updateMany({
+                where: { id, status: { not: 'PUBLISHING' } },
                 data: { status: 'APPROVED', scheduledAt: new Date(), lastError: null },
             });
+            if (taken.count === 0) return NextResponse.json({ error: 'post_em_publicacao' }, { status: 409 });
             const outcome = await publishPost(id);
             const refreshed = await prisma.socialPost.findUnique({ where: { id } });
             return NextResponse.json({ post: refreshed, outcome }, { status: outcome.ok ? 200 : 502 });

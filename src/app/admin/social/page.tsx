@@ -225,6 +225,12 @@ export default function SocialPage() {
                                     Último erro ({post.attempts}ª tentativa): {post.lastError}
                                 </p>
                             )}
+                            {post.status === 'PUBLISHING' && (
+                                <p className="mt-2 text-xs text-blue-800">
+                                    Publicando agora. Se o envio tiver sido interrompido, a próxima rodada do cron
+                                    devolve o post à fila sozinha (até 10 min).
+                                </p>
+                            )}
                             {post.permalink && (
                                 <a
                                     className="mt-2 inline-flex items-center gap-1 text-sm text-emerald-700 underline"

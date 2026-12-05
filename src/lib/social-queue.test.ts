@@ -2,12 +2,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
     MAX_CAROUSEL_ITEMS,
+    PUBLISHING_STALE_MS,
     getPublicSiteUrl,
     parseMediaUrls,
     publishabilityProblems,
+    requeueStalePublishing,
     resolveMediaUrl,
     validateDraft,
 } from './social-queue';
+import prisma from './prisma';
+
+vi.mock('./prisma', () => ({
+    default: { socialPost: { updateMany: vi.fn() } },
+}));
 
 const ORIGINAL_ENV = { ...process.env };
 
@@ -96,6 +103,42 @@ describe('validateDraft', () => {
         expect(validateDraft({ kind: 'REEL', mediaUrls: [] })).toEqual(
             expect.arrayContaining(['kind_invalido', 'sem_midia']),
         );
+    });
+});
+
+describe('requeueStalePublishing', () => {
+    const updateMany = vi.mocked(prisma.socialPost.updateMany);
+
+    it('returns posts stuck in PUBLISHING to the queue', async () => {
+        // Cenário real: a função foi cortada aos 60 s no meio da publicação. Sem isto, o post
+        // ficaria PUBLISHING para sempre (o cron só busca APPROVED e o admin não mostra ação).
+        updateMany.mockResolvedValue({ count: 2 } as never);
+        const now = new Date('2026-12-04T12:00:00Z');
+
+        await expect(requeueStalePublishing({ now })).resolves.toBe(2);
+
+        const where = updateMany.mock.calls[0]?.[0]?.where as Record<string, unknown>;
+        const data = updateMany.mock.calls[0]?.[0]?.data as Record<string, unknown>;
+        expect(where.status).toBe('PUBLISHING');
+        expect(data.status).toBe('APPROVED');
+        expect(data.publishingSince).toBeNull();
+    });
+
+    it('only picks posts older than the stale window, and the ones with no mark', async () => {
+        updateMany.mockResolvedValue({ count: 0 } as never);
+        const now = new Date('2026-12-04T12:00:00Z');
+
+        await requeueStalePublishing({ now });
+
+        const where = updateMany.mock.calls[0]?.[0]?.where as { OR?: { publishingSince?: unknown }[] };
+        const [older, missing] = where.OR ?? [];
+        expect((older?.publishingSince as { lt: Date }).lt).toEqual(new Date(now.getTime() - PUBLISHING_STALE_MS));
+        expect(missing?.publishingSince).toBeNull();
+    });
+
+    it('keeps a publication that is still running', async () => {
+        // A janela é bem maior que o orçamento de publicação, para não competir com quem está no ar.
+        expect(PUBLISHING_STALE_MS).toBeGreaterThan(60_000);
     });
 });
 

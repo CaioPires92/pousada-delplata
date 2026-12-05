@@ -70,12 +70,19 @@ async function graphRequest(
     if (method === 'GET') url.searchParams.set('access_token', config.accessToken);
     else body.set('access_token', config.accessToken);
 
-    const response = await fetch(url.toString(), {
-        method,
-        headers: method === 'POST' ? { 'Content-Type': 'application/x-www-form-urlencoded' } : undefined,
-        body: method === 'POST' ? body.toString() : undefined,
-        cache: 'no-store',
-    });
+    let response: Response;
+    try {
+        response = await fetch(url.toString(), {
+            method,
+            headers: method === 'POST' ? { 'Content-Type': 'application/x-www-form-urlencoded' } : undefined,
+            body: method === 'POST' ? body.toString() : undefined,
+            cache: 'no-store',
+        });
+    } catch (error) {
+        // Falha de rede vira InstagramApiError com status 0: é o que a fila usa para decidir
+        // que vale tentar de novo (erro nosso, de validação ou banco, não vale).
+        throw new InstagramApiError(error instanceof Error ? error.message : 'Falha de rede ao falar com o Instagram.', 0);
+    }
 
     const text = await response.text();
     let payload: GraphResponse = {};

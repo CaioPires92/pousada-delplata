@@ -107,20 +107,30 @@ export async function syncSerraNegraAgenda({
             skipped += 1;
             continue;
         }
-        await prisma.socialPost.create({
-            data: {
-                kind: 'IMAGE',
-                caption: buildDraftCaption(event),
-                // Sem mídia: a arte é escolhida na aprovação. Rascunho sem foto não pode ser publicado.
-                mediaUrls: JSON.stringify([]),
-                scheduledAt: now,
-                status: 'DRAFT',
-                source: 'agenda-serra-negra',
-                sourceUrl: event.url,
-                sourceKey,
-            },
-        });
-        created.push({ slug: event.slug, title: event.title });
+        try {
+            await prisma.socialPost.create({
+                data: {
+                    kind: 'IMAGE',
+                    caption: buildDraftCaption(event),
+                    // Sem mídia: a arte é escolhida na aprovação. Rascunho sem foto não publica.
+                    mediaUrls: JSON.stringify([]),
+                    scheduledAt: now,
+                    status: 'DRAFT',
+                    source: 'agenda-serra-negra',
+                    sourceUrl: event.url,
+                    sourceKey,
+                },
+            });
+            created.push({ slug: event.slug, title: event.title });
+        } catch (error) {
+            // Duas rodadas ao mesmo tempo podem tentar o mesmo evento: a chave única resolve,
+            // e aqui só contamos como já visto em vez de derrubar a leitura da agenda.
+            if (error && typeof error === 'object' && (error as { code?: string }).code === 'P2002') {
+                skipped += 1;
+                continue;
+            }
+            throw error;
+        }
     }
 
     opsLog('info', 'SOCIAL_AGENDA_SYNCED', { checked: events.length, created: created.length, skipped });

@@ -23,7 +23,9 @@ jobs:
           SECRET: ${{ secrets.HOSPEDIN_CRON_SECRET }}
           SITE_URL: ${{ vars.SITE_URL || 'https://www.pousadadelplata.com.br' }}
         run: |
+          # Sem --retry: a rota devolve 502 quando um post falha, e repetir a chamada aqui
+          # gastaria as 3 tentativas do post em menos de um minuto. Quem tenta de novo é a
+          # próxima rodada, 15 min depois, dando tempo de a Meta se recuperar.
           curl --fail-with-body --silent --show-error --max-time 90 \
-            --retry 2 --retry-delay 20 \
             -H "Authorization: Bearer ${SECRET}" \
             "${SITE_URL}/api/cron/instagram?limit=5"

@@ -359,6 +359,9 @@ model SocialPost {
   sourceKey    String?   @unique
   igMediaId    String?
   permalink    String?
+  /// Quando entrou em PUBLISHING. Se o processo morrer no meio, a próxima rodada usa isso
+  /// para devolver o post à fila em vez de deixá-lo travado para sempre.
+  publishingSince DateTime?
   attempts     Int       @default(0)
   lastError    String?
   publishedAt  DateTime?
