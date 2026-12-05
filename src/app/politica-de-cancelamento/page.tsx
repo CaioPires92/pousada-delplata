@@ -1,5 +1,6 @@
 import PageHero from "@/components/home-novo/PageHero";
 import { buildPageMetadata } from "@/lib/seo";
+import { CANCELLATION_POLICY_SOURCE, CANCELLATION_RULES } from "@/constants/cancellation-policy";
 
 export const metadata = buildPageMetadata({
     title: "Política de cancelamento | Pousada Delplata",
@@ -8,14 +9,6 @@ export const metadata = buildPageMetadata({
     path: "/politica-de-cancelamento",
 });
 
-const CANCELLATION_RULES = [
-    'Em caso de saída antecipada das diárias contratadas, não haverá devolução do valor pago antecipadamente e não será gerado nenhum crédito.',
-    'Aviso de cancelamento acima de 14 dias de antecedência da entrada no hotel (check-in): há estorno de 100% do valor pago, ou geramos um crédito que pode ser utilizado em outra data dentro do prazo de 3 meses.',
-    'Aviso de cancelamento com mais de 7 dias de antecedência da entrada no hotel (check-in): há estorno de 50% do valor pago, ou geramos um crédito que pode ser utilizado em outra data dentro do prazo de 3 meses.',
-    'Aviso de cancelamento com menos de 7 dias da entrada no hotel (check-in): não há estorno nem crédito.',
-    'Aviso de cancelamento com menos de 24 horas ou no-show (não comparecimento no dia da chegada): não há estorno e não há direito a crédito.',
-    'Como nosso tarifário muda sazonalmente e em feriados, o crédito é em valor e não em número de diárias.',
-] as const;
 
 export default function PoliticaDeCancelamentoPage() {
     return (
@@ -27,10 +20,7 @@ export default function PoliticaDeCancelamentoPage() {
 
                     <div className="mt-6 space-y-5 text-sm leading-6 text-foreground">
                         <section>
-                            <p>
-                                A política de cancelamento instruída pela EMBRATUR conforme Deliberação Normativa nº 165/95
-                                procede-se da seguinte forma:
-                            </p>
+                            <p>{CANCELLATION_POLICY_SOURCE}</p>
                             <ul className="mt-3 list-disc space-y-2 pl-5">
                                 {CANCELLATION_RULES.map((rule) => (
                                     <li key={rule}>{rule}</li>

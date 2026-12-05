@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import { formatDatePtBrLong } from '@/lib/date';
+import { buildCancellationPolicyEmailHtml } from '@/lib/cancellation-policy-email';
 
 const HOTEL_NAME = process.env.HOTEL_NAME || 'Hotel Pousada Delplata';
 const HOTEL_EMAIL = process.env.HOTEL_EMAIL || 'contato@pousadadelplata.com.br';
@@ -571,6 +572,8 @@ export function buildBookingConfirmationEmailHtml(data: BookingEmailData) {
             </ul>
         </div>
         
+        ${buildCancellationPolicyEmailHtml(PUBLIC_SITE_URL)}
+
         <p>Em caso de dúvidas ou necessidade de cancelamento, entre em contato conosco:</p>
         <p>
             📧 Email: ${HOTEL_EMAIL}<br>
@@ -747,6 +750,8 @@ export function buildBookingPendingEmailHtml(data: BookingEmailData) {
         <div class="cta-wrapper">
             <a class="cta-button" href="${escapeDiscountEmailHtml(recoveryWhatsAppUrl)}" target="_blank" rel="noopener noreferrer">Falar pelo WhatsApp</a>
         </div>
+
+        ${buildCancellationPolicyEmailHtml(PUBLIC_SITE_URL)}
 
         <p>Se você já concluiu a reserva ou não precisa de ajuda agora, pode desconsiderar este e-mail.</p>
 
