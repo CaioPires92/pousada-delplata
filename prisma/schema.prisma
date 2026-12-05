@@ -145,6 +145,7 @@ model Booking {
   issuedCoupons           Coupon[]          @relation("CouponOriginBooking")
   payment                 Payment?
   paymentAttempts         PaymentAttempt[]
+  policyAcceptances       PolicyAcceptance[]
 
   @@index([checkoutConfirmedAt])
   @@index([hospedinRegisteredAt])
@@ -335,4 +336,41 @@ model Promotion {
 
   @@index([active])
   @@index([type])
+}
+
+/// Texto integral de um documento legal do site (termos, cancelamento, privacidade) numa versao.
+/// CONGELADO: nunca edite uma linha existente. Mudou o texto no site? Publique uma versao nova.
+/// E o que prova, numa discussao com hospede, o que estava no ar no dia da reserva dele.
+model PolicyDocument {
+  id          String             @id @default(uuid())
+  /// "termos-e-condicoes" | "politica-de-cancelamento" | "politica-de-privacidade"
+  slug        String
+  /// Data de "Ultima atualizacao" da pagina, no formato AAAA-MM-DD.
+  version     String
+  title       String
+  /// Texto da pagina como o hospede le, sem HTML.
+  content     String
+  /// sha256 de content, em hex. Detecta se o texto foi mexido depois.
+  hash        String
+  publishedAt DateTime
+  capturedAt  DateTime           @default(now())
+  acceptances PolicyAcceptance[]
+
+  @@unique([slug, version])
+  @@index([slug])
+}
+
+/// Prova de que o hospede aceitou um documento ao fechar a reserva.
+model PolicyAcceptance {
+  id         String         @id @default(uuid())
+  bookingId  String
+  documentId String
+  acceptedAt DateTime       @default(now())
+  ip         String?
+  userAgent  String?
+  booking    Booking        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  document   PolicyDocument @relation(fields: [documentId], references: [id])
+
+  @@unique([bookingId, documentId])
+  @@index([bookingId])
 }

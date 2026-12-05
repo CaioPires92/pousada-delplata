@@ -45,3 +45,24 @@ describe('POST /api/bookings — limite de pets', () => {
         expect(await response.json()).toMatchObject({ error: 'invalid_pet_count' });
     });
 });
+
+describe('POST /api/bookings — aceite das políticas', () => {
+    it('recusa a reserva sem o aceite, antes de tocar no banco', async () => {
+        const request = new Request('https://www.pousadadelplata.com.br/api/bookings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                roomTypeId: 'room-1',
+                checkIn: '2026-12-10',
+                checkOut: '2026-12-12',
+                adults: 2,
+                guest: { name: 'Maria Silva', email: 'maria@exemplo.com', phone: '11999990000' },
+            }),
+        });
+
+        const response = await POST(request as any);
+
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({ error: 'terms_not_accepted' });
+    });
+});

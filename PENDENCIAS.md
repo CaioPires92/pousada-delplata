@@ -107,6 +107,28 @@ Como manter:
 - [x] 2026-12-03: **margem de segurança e teto de 4 pessoas editáveis no mapa** (antes a margem era fixa no código). Cada acomodação tem, no cabeçalho, "Regras de estoque" com a margem (0 a total de quartos) e o teto de 4 pessoas; mostra as regras atuais, "alterações não salvas", resultado do salvar e avisos (margem 0 vende o último quarto livre; teto maior só vale depois de Sincronizar). Salvar recalcula hoje em diante os dias que seguem o Hospedin; ajuste manual nunca é tocado. Rota `PUT /api/admin/inventory/rules`; margem em `RoomType.inventoryMargin`. A margem vale para o estoque padrão e o de 4. Ainda não conferido no navegador nem em produção.
 - Limite conhecido: entre duas sincronizações o site não sabe qual quarto uma reserva de 3 usou; a margem de 1 absorve isso.
 
+### 10. Aceite das políticas gravado no servidor — falta aplicar a migração e rodar a captura
+
+Entrou em 2026-12-05 (branch `feat/aceite-politicas`). A caixinha "li e aceito" da tela de reserva
+agora chega ao servidor: `POST /api/bookings` recusa a reserva sem `termsAccepted` e grava uma
+`PolicyAcceptance` por documento vigente, com data, IP (`x-forwarded-for`, primeiro da cadeia) e
+navegador. O texto de cada página fica congelado em `PolicyDocument`, uma linha por versão, com hash
+sha256 (`src/lib/policies.ts`). Mesma convenção nas quatro pousadas (skill `espelho-site-booking`).
+
+- [ ] **A migração `20261128170000_policy_acceptance` é manual e não roda no deploy.** Ordem:
+      aplicar o SQL no Turso **antes** de subir o código, testado antes em banco local/restaurado.
+      Sem as tabelas, o aceite não é gravado (o código avisa no log e segue; a reserva não cai).
+- [ ] **Depois do deploy, rodar a captura** — senão o aceite não aponta para nenhum texto:
+      `node scripts/reservas/db/capturar-politicas.js --site https://www.pousadadelplata.com.br`
+      (sem `--aplicar` só mostra o que faria; com `--aplicar` grava). Repetir **a cada mudança** nas
+      páginas `/termos-e-condicoes`, `/politica-de-cancelamento` e `/politica-de-privacidade`,
+      lembrando de mudar a data de "Última atualização" na página — é ela que vira a versão.
+- [ ] Reservas feitas antes da captura ficam **sem** aceite gravado. Não dá para preencher depois de
+      verdade (seria inventar prova); o que existe é a data da reserva e o texto que estava no ar.
+- [ ] A política de cancelamento do Delplata **não** foi revisada em 2026-12-05 como no Villa e no
+      Refúgio (100% com 15+ dias, 50% com 14 ou menos). Decidir se o Delplata adota a mesma regra; se
+      adotar, mudar a data de "Última atualização" da página e recapturar.
+
 ## Backlog do motor e da operação (levantamento de 2026-11-21, atualizado em 2026-11-23)
 
 Origem: o antigo `docs/PENDENCIAS.md` (texto completo preservado em `docs/root-legacy/PENDENCIAS-motor-2026-11-21.md`), feito a partir de `CLAUDE.md`, `AGENTS.md`, `README.md`, `todo.md`, `docs/ops/sync-motores-2026-11.md`, do git, de `package.json`, `vercel.json`, `.github/workflows/`, `.env.example`, do `npm audit --omit=dev` e de uma leitura do `src`. As seções B1 a B13 guardam o histórico; **o que vale é o resumo**, mas ele é de 2026-11-21 e pode ter envelhecido (os itens 1 a 8 acima são mais recentes).
