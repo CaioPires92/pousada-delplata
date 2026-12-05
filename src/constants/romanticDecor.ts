@@ -2,6 +2,7 @@
 // O valor e o que está incluso foram informados pelo dono em 25/11/2026; mudou algo? Altere só aqui.
 
 import type { GalleryPhoto } from "@/components/home-novo/PhotoLightbox";
+import { HOTEL_CONTACT } from "@/constants/hotel";
 
 export const ROMANTIC_DECOR_PRICE_LABEL = "R$ 80";
 
@@ -22,7 +23,7 @@ export const ROMANTIC_DECOR_PHOTOS: readonly GalleryPhoto[] = [
   { src: `${P}IMG_2187-1920.webp`, alt: "Toalhas em forma de cisne formando um coração, com pétalas", caption: "Decoração romântica: toalhas em forma de cisne" },
 ];
 
-const PHONE = "5519999654866";
+const PHONE = HOTEL_CONTACT.phoneDigits;
 
 /** Link do WhatsApp já com o pedido da decoração (e o quarto, quando a pessoa está vendo um). */
 export function buildRomanticDecorWhatsAppUrl(roomName?: string | null) {

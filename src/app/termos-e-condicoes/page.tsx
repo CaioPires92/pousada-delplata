@@ -1,6 +1,7 @@
 import PageHero from "@/components/home-novo/PageHero";
 import Link from 'next/link';
 import { buildPageMetadata } from "@/lib/seo";
+import { HOTEL_CONTACT } from "@/constants/hotel";
 
 export const metadata = buildPageMetadata({
     title: "Termos e condições de reserva | Pousada Delplata",
@@ -73,10 +74,10 @@ export default function TermosECondicoesPage() {
                             <h2 className="font-hero-display font-semibold">7. Contato</h2>
                             <p>
                                 Dúvidas podem ser enviadas para{' '}
-                                <a className="text-primary underline" href="mailto:contato@pousadadelplata.com.br">
-                                    contato@pousadadelplata.com.br
+                                <a className="text-primary underline" href={`mailto:${HOTEL_CONTACT.email}`}>
+                                    {HOTEL_CONTACT.email}
                                 </a>{' '}
-                                ou WhatsApp (19) 99965-4866.
+                                ou WhatsApp {HOTEL_CONTACT.phoneDisplay}.
                             </p>
                         </section>
                     </div>

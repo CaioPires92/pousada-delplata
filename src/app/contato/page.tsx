@@ -3,6 +3,7 @@ import PageHero from "@/components/home-novo/PageHero";
 import { ContactForm } from "@/components/ContactForm";
 import { MapPin, Phone, Mail, MessageCircle, Clock } from "lucide-react";
 import { buildPageMetadata } from "@/lib/seo";
+import { HOTEL_CONTACT, HOTEL_WHATSAPP_URL } from "@/constants/hotel";
 
 export const metadata = buildPageMetadata({
     title: "Contato da Pousada Delplata | Serra Negra",
@@ -41,8 +42,8 @@ export default function ContactPage() {
                                     </div>
                                     <div>
                                         <h3 className="font-sans font-semibold text-primary">Endereço</h3>
-                                        <p className="text-foreground/72">R. Vicente Frederico Leporas, 151</p>
-                                        <p className="text-foreground/72">Bairro das Posses, Serra Negra - SP, 13930-000</p>
+                                        <p className="text-foreground/72">{HOTEL_CONTACT.addressLine}</p>
+                                        <p className="text-foreground/72">{HOTEL_CONTACT.cityLine}</p>
                                     </div>
                                 </div>
 
@@ -53,7 +54,7 @@ export default function ContactPage() {
                                     <div>
                                         <h3 className="font-sans font-semibold text-primary">Telefone</h3>
                                         <p className="text-foreground/72">
-                                            <a href="tel:+551938422559" className="hover:text-primary transition-colors">(19) 3842-2559</a>
+                                            <a href={`tel:+${HOTEL_CONTACT.landlineDigits}`} className="hover:text-primary transition-colors">{HOTEL_CONTACT.landlineDisplay}</a>
                                         </p>
                                     </div>
                                 </div>
@@ -65,8 +66,8 @@ export default function ContactPage() {
                                     <div>
                                         <h3 className="font-sans font-semibold text-primary">WhatsApp</h3>
                                         <p className="text-foreground/72">
-                                            <a href="https://wa.me/5519999654866" target="_blank" rel="noopener noreferrer" className="hover:text-primary transition-colors">
-                                                (19) 99965-4866
+                                            <a href={HOTEL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="hover:text-primary transition-colors">
+                                                {HOTEL_CONTACT.phoneDisplay}
                                             </a>
                                         </p>
                                     </div>
@@ -79,8 +80,8 @@ export default function ContactPage() {
                                     <div>
                                         <h3 className="font-sans font-semibold text-primary">E-mail</h3>
                                         <p className="text-foreground/72">
-                                            <a href="mailto:contato@pousadadelplata.com.br" className="hover:text-primary transition-colors">
-                                                contato@pousadadelplata.com.br
+                                            <a href={`mailto:${HOTEL_CONTACT.email}`} className="hover:text-primary transition-colors">
+                                                {HOTEL_CONTACT.email}
                                             </a>
                                         </p>
                                     </div>
@@ -101,7 +102,7 @@ export default function ContactPage() {
                         <div className="h-[300px] w-full overflow-hidden border border-primary/10">
                             <iframe
                                 title="Mapa com a localização da Pousada Delplata, em Serra Negra"
-                                src="https://maps.google.com/maps?q=R.+Vicente+Frederico+Leporas,+151,+Bairro+das+Posses,+Serra+Negra+-+SP,+13930-000&t=&z=15&ie=UTF8&iwloc=&output=embed"
+                                src={HOTEL_CONTACT.mapEmbedUrl}
                                 width="100%" 
                                 height="100%" 
                                 style={{ border: 0 }} 

@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils';
 import { trackBookingError, trackClickWhatsApp, trackSearch } from '@/lib/analytics';
 import { appendCampaignAttribution } from '@/lib/campaign-attribution';
 import { MAX_BOOKING_ADULTS, MAX_BOOKING_GUESTS, ROOM_CAPACITY_MESSAGE, exceedsRoomCapacity } from '@/lib/booking-capacity';
+import { HOTEL_CONTACT } from '@/constants/hotel';
 
 const RESERVA_INTERACTION_EVENT = 'reservar-cta-interaction';
 const AVAILABILITY_TIMEOUT_MS = 12_000;
@@ -177,7 +178,7 @@ export default function SearchWidget({
             `Datas: ${checkInStr} a ${checkOutStr}.\n` +
             `Não encontrei opção na busca do site. Podem me ajudar?`;
 
-        const whatsappPhone = String(process.env.NEXT_PUBLIC_HOTEL_WHATSAPP || '5519999654866').replace(/\D/g, '');
+        const whatsappPhone = String(process.env.NEXT_PUBLIC_HOTEL_WHATSAPP || HOTEL_CONTACT.phoneDigits).replace(/\D/g, '');
         const url = `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(message)}`;
         trackClickWhatsApp('search_widget_capacidade');
         window.open(url, '_blank');

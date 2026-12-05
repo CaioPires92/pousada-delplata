@@ -1,6 +1,7 @@
 import PageHero from "@/components/home-novo/PageHero";
 import { buildPageMetadata } from "@/lib/seo";
 import { CANCELLATION_POLICY_SOURCE, CANCELLATION_RULES } from "@/constants/cancellation-policy";
+import { HOTEL_CONTACT } from "@/constants/hotel";
 
 export const metadata = buildPageMetadata({
     title: "Política de cancelamento | Pousada Delplata",
@@ -32,10 +33,10 @@ export default function PoliticaDeCancelamentoPage() {
                             <h2 className="font-hero-display font-semibold">Como solicitar o cancelamento</h2>
                             <p>
                                 Para cancelar ou tirar dúvidas, fale com a pousada pelo e-mail{' '}
-                                <a className="text-primary underline" href="mailto:contato@pousadadelplata.com.br">
-                                    contato@pousadadelplata.com.br
+                                <a className="text-primary underline" href={`mailto:${HOTEL_CONTACT.email}`}>
+                                    {HOTEL_CONTACT.email}
                                 </a>{' '}
-                                ou WhatsApp (19) 99965-4866.
+                                ou WhatsApp {HOTEL_CONTACT.phoneDisplay}.
                             </p>
                         </section>
                     </div>

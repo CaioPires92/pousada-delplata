@@ -1,11 +1,12 @@
 import nodemailer from 'nodemailer';
 import { formatDatePtBrLong } from '@/lib/date';
+import { HOTEL_CONTACT } from '@/constants/hotel';
 import { buildCancellationPolicyEmailHtml } from '@/lib/cancellation-policy-email';
 
 const HOTEL_NAME = process.env.HOTEL_NAME || 'Hotel Pousada Delplata';
-const HOTEL_EMAIL = process.env.HOTEL_EMAIL || 'contato@pousadadelplata.com.br';
-const HOTEL_WHATSAPP = process.env.HOTEL_WHATSAPP || '(19) 99965-4866';
-const DEFAULT_CONTACT_RECEIVER_EMAIL = 'contato@pousadadelplata.com.br';
+const HOTEL_EMAIL = process.env.HOTEL_EMAIL || HOTEL_CONTACT.email;
+const HOTEL_WHATSAPP = process.env.HOTEL_WHATSAPP || HOTEL_CONTACT.phoneDisplay;
+const DEFAULT_CONTACT_RECEIVER_EMAIL = HOTEL_CONTACT.email;
 const PUBLIC_SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || process.env.SITE_URL || 'https://pousada-delplata.vercel.app';
 
 export function normalizeSingleEmailAddress(value: unknown) {
@@ -183,7 +184,7 @@ function formatBookingStatusLabel(status?: string | null) {
 
 function normalizeWhatsAppLinkPhone(value: string | undefined | null) {
     const digits = String(value || '').replace(/\D/g, '');
-    if (!digits) return '5519999654866';
+    if (!digits) return HOTEL_CONTACT.phoneDigits;
     return digits.startsWith('55') ? digits : `55${digits}`;
 }
 
@@ -1273,7 +1274,7 @@ export async function sendAdminRecoveryAlertEmail(data: BookingEmailData & { pho
         return { success: false, error: 'SMTP not configured' };
     }
 
-    const adminEmail = process.env.CONTACT_RECEIVER_EMAIL || 'contato@pousadadelplata.com.br';
+    const adminEmail = process.env.CONTACT_RECEIVER_EMAIL || HOTEL_CONTACT.email;
 
     try {
         const info = await transporter.sendMail({
@@ -1311,7 +1312,7 @@ export async function sendDifficultyAlertEmail(data: {
         return { success: false, error: 'SMTP not configured' };
     }
 
-    const adminEmail = process.env.CONTACT_RECEIVER_EMAIL || 'contato@pousadadelplata.com.br';
+    const adminEmail = process.env.CONTACT_RECEIVER_EMAIL || HOTEL_CONTACT.email;
     const guestName = escapeEmailHtml(data.guestName);
     const guestEmail = escapeEmailHtml(data.guestEmail);
     const guestPhone = escapeEmailHtml(data.guestPhone || 'Não informado');

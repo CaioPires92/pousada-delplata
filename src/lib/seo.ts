@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HOTEL_CONTACT } from "@/constants/hotel";
 
 const FALLBACK_SITE_URL = "http://localhost:3001";
 
@@ -121,14 +122,14 @@ export function buildLodgingBusinessSchema() {
     description: BUSINESS_DESCRIPTION,
     url: absoluteUrl("/"),
     image: absoluteUrl(DEFAULT_OG_IMAGE),
-    telephone: "+55 19 3842-2559",
-    email: "contato@pousadadelplata.com.br",
+    telephone: HOTEL_CONTACT.landlineInternational,
+    email: HOTEL_CONTACT.email,
     address: {
       "@type": "PostalAddress",
-      streetAddress: "R. Vicente Frederico Leporas, 151",
-      addressLocality: "Serra Negra",
-      addressRegion: "SP",
-      postalCode: "13930-000",
+      streetAddress: HOTEL_CONTACT.addressLine,
+      addressLocality: HOTEL_CONTACT.city,
+      addressRegion: HOTEL_CONTACT.state,
+      postalCode: HOTEL_CONTACT.postalCode,
       addressCountry: "BR",
     },
     amenityFeature: [

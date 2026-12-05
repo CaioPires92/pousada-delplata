@@ -28,6 +28,7 @@ import { formatDateBR } from '@/lib/date';
 import { getLocalRoomPhotos } from '@/lib/room-photos';
 import { trackPurchase } from '@/lib/analytics';
 import { getPaymentRejectionMessage } from '@/lib/mercadopago/payment-context';
+import { HOTEL_CONTACT, HOTEL_WHATSAPP_URL } from '@/constants/hotel';
 
 declare global {
     interface Window {
@@ -650,13 +651,13 @@ export default function ConfirmacaoPage() {
                                     <div className="flex items-start gap-3">
                                         <Phone className="mt-1 h-4.5 w-4.5 shrink-0 text-primary" />
                                         <p>
-                                            WhatsApp: <a href="https://wa.me/5519999654866" target="_blank" rel="noopener noreferrer" className="whitespace-nowrap font-semibold underline underline-offset-4">(19) 99965-4866</a>
-                                            {' · '}Telefone: <a href="tel:+551938422559" className="whitespace-nowrap font-semibold underline underline-offset-4">(19) 3842-2559</a>
+                                            WhatsApp: <a href={HOTEL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap font-semibold underline underline-offset-4">{HOTEL_CONTACT.phoneDisplay}</a>
+                                            {' · '}Telefone: <a href={`tel:+${HOTEL_CONTACT.landlineDigits}`} className="whitespace-nowrap font-semibold underline underline-offset-4">{HOTEL_CONTACT.landlineDisplay}</a>
                                         </p>
                                     </div>
                                     <div className="flex items-start gap-3">
                                         <Mail className="mt-1 h-4.5 w-4.5 shrink-0 text-primary" />
-                                        <p>E-mail: contato@pousadadelplata.com.br</p>
+                                        <p>E-mail: {HOTEL_CONTACT.email}</p>
                                     </div>
                                     <div className="flex items-start gap-3">
                                         <MapPinned className="mt-1 h-4.5 w-4.5 shrink-0 text-primary" />

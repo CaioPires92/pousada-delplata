@@ -1,5 +1,6 @@
 import PageHero from "@/components/home-novo/PageHero";
 import { buildPageMetadata } from "@/lib/seo";
+import { HOTEL_CONTACT } from "@/constants/hotel";
 
 export const metadata = buildPageMetadata({
     title: "Política de privacidade | Pousada Delplata",
@@ -61,8 +62,8 @@ export default function PoliticaDePrivacidadePage() {
                             <h2 className="font-hero-display font-semibold">6. Contato</h2>
                             <p>
                                 Para dúvidas sobre privacidade, fale com a Pousada Delplata em{' '}
-                                <a className="text-primary underline" href="mailto:contato@pousadadelplata.com.br">
-                                    contato@pousadadelplata.com.br
+                                <a className="text-primary underline" href={`mailto:${HOTEL_CONTACT.email}`}>
+                                    {HOTEL_CONTACT.email}
                                 </a>
                                 .
                             </p>
