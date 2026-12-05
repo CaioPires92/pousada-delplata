@@ -42,6 +42,43 @@ type JsonApiResource<A> = { type: string; id: string; attributes: A };
 type JsonApiDocument<A> = { data: JsonApiResource<A>; meta?: unknown };
 type JsonApiCollection<A> = { data: Array<JsonApiResource<A>>; links?: { next?: string | null } };
 
+/**
+ * Uma UH dentro da reserva, como a API v3 devolve. Campos que não usamos ficam de fora de
+ * propósito: o que não é lido não vaza.
+ */
+export type HospedinReservationUnit = {
+  unit_id?: number;
+  place_id?: number;
+  place_type_id?: number | null;
+  status?: string;
+  check_in?: string | null;
+  check_out?: string | null;
+  adults?: number;
+  children?: number;
+};
+
+/**
+ * Atributos da reserva na API v3.
+ *
+ *  **`note` é o campo de observação do Hospedin, e ele é VENENO.** É onde a pousada escreve o
+ *  número da reserva do Booking depois de um `#`, e também nota interna sobre o hóspede (o exemplo
+ *  que o Caio deu foi "hóspede chato"). Ele existe aqui porque é o único jeito de casar o número do
+ *  Booking, mas **nunca** pode sair para o hóspede: quem transforma reserva em resposta é
+ *  `paraReservaPublica` em `booking-lookup.ts`, que monta lista branca de campos e não copia o
+ *  `note`.
+ */
+export type HospedinReservationAttributes = {
+  kind?: 'single' | 'group';
+  check_in?: string | null;
+  check_out?: string | null;
+  guest_id?: number | null;
+  sale_channel_id?: number | null;
+  note?: string | null;
+  units?: HospedinReservationUnit[];
+};
+
+export type HospedinReservation = { id: string } & HospedinReservationAttributes;
+
 export type HospedinBookingUnitInput = {
   place_id: number;
   status?: 'pre_reservation' | 'reservation' | 'blocked';
@@ -252,6 +289,67 @@ class HospedinV3Client {
       data: { type: 'payments', attributes },
     });
     return res.data.id;
+  }
+
+  /**
+   * Hóspedes cujo nome casa parcialmente (`filter[name]` da API é insensível a maiúsculas e a
+   * acento: "joao" acha "João da Silva"). Devolve id e nome, nada mais.
+   */
+  async listGuestsByName(name: string, limit = 25): Promise<Array<{ id: number; name: string }>> {
+    const termo = name.trim();
+    if (!termo) return [];
+    const page = await this.request<JsonApiCollection<{ name?: string | null }>>(
+      'GET',
+      `guests?filter[name]=${encodeURIComponent(termo)}&page[size]=${Math.min(100, Math.max(1, limit))}`,
+    );
+    return page.data.map((g) => ({ id: Number(g.id), name: String(g.attributes?.name ?? '') }));
+  }
+
+  /**
+   * Reservas da conta, com os filtros que a API aceita de verdade.
+   *
+   *  **A API NÃO filtra por nome de hóspede nem por texto da observação** (conferido no swagger v3
+   *  em 05/12/2026): os filtros são `check_in`, `check_out`, `created_at`, `updated_at`, `guest_id`,
+   *  `place_id`, `sale_channel_id` e `status`. Buscar por nome é dois passos — `listGuestsByName` e
+   *  depois `guest_id` aqui. Achar pelo número de reserva do Booking (o que a pousada escreve
+   *  depois do `#` na observação) só dá varrendo a janela de datas e olhando o `note`.
+   *
+   *  `maxPages` existe para a varredura não virar chamada infinita numa conta grande.
+   */
+  async listReservations(
+    filtros: {
+      guestId?: number;
+      checkInGte?: string;
+      checkInLte?: string;
+      status?: string;
+    },
+    maxPages = 10,
+  ): Promise<HospedinReservation[]> {
+    const partes = [`page[size]=100`];
+    if (filtros.guestId !== undefined) partes.push(`filter[guest_id]=${filtros.guestId}`);
+    if (filtros.checkInGte) partes.push(`filter[check_in][gte]=${encodeURIComponent(filtros.checkInGte)}`);
+    if (filtros.checkInLte) partes.push(`filter[check_in][lte]=${encodeURIComponent(filtros.checkInLte)}`);
+    if (filtros.status) partes.push(`filter[status]=${encodeURIComponent(filtros.status)}`);
+
+    const reservas: HospedinReservation[] = [];
+    let path: string | null = `bookings?${partes.join('&')}`;
+    let pagina = 0;
+    while (path && pagina < maxPages) {
+      const page: JsonApiCollection<HospedinReservationAttributes> = await this.request('GET', path);
+      for (const r of page.data) reservas.push({ id: String(r.id), ...r.attributes });
+      path = page.links?.next ? page.links.next.replace(/^.*\/api\/v3\//, '') : null;
+      pagina += 1;
+    }
+    return reservas;
+  }
+
+  /** Uma reserva pelo id opaco (`r_12` ou `g_45`). */
+  async getReservation(reservationId: string): Promise<HospedinReservation> {
+    const res = await this.request<JsonApiDocument<HospedinReservationAttributes>>(
+      'GET',
+      `bookings/${encodeURIComponent(reservationId)}`,
+    );
+    return { id: String(res.data.id), ...res.data.attributes };
   }
 }
 
