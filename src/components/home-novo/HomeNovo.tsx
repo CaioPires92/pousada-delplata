@@ -10,8 +10,9 @@ import RomanticSection from "./RomanticSection";
 import SpecialDatesIsland from "./SpecialDatesIsland";
 import TrackedLink from "./TrackedLink";
 import styles from "./home-novo.module.css";
+import { HOTEL_CONTACT } from "@/constants/hotel";
 
-const WHATSAPP_PHONE = "5519999654866";
+const WHATSAPP_PHONE = HOTEL_CONTACT.phoneDigits;
 const WHATSAPP_MESSAGE = "Olá! Tenho uma dúvida sobre a hospedagem. Já consultei no site, pode me ajudar?";
 const WHATSAPP_URL = `https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(WHATSAPP_MESSAGE)}`;
 

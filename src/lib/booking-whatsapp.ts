@@ -1,6 +1,7 @@
 import { formatDatePtBrLong } from "@/lib/date";
+import { HOTEL_CONTACT } from "@/constants/hotel";
 
-const DEFAULT_WHATSAPP_PHONE = '5519999654866';
+const DEFAULT_WHATSAPP_PHONE = HOTEL_CONTACT.phoneDigits;
 
 export function normalizeWhatsAppPhone(value: unknown) {
     const digits = String(value || '').replace(/\D/g, '');

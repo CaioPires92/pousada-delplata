@@ -28,6 +28,7 @@ import {
   SPECIAL_DATES,
 } from "@/constants/specialDates";
 
+import { HOTEL_CONTACT } from "@/constants/hotel";
 const siteImages = {
   hero: {
     src: "/fotos/piscina-aptos/DJI_0845.jpg",
@@ -192,7 +193,7 @@ export default function HomeContent() {
     },
   ] as const;
 
-  const WHATSAPP_PHONE = "5519999654866";
+  const WHATSAPP_PHONE = HOTEL_CONTACT.phoneDigits;
   const WHATSAPP_MESSAGE = "Olá! Tenho uma dúvida sobre a hospedagem. Já consultei no site, pode me ajudar?";
   const WHATSAPP_URL = `https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(WHATSAPP_MESSAGE)}`;
   const [activeGalleryPage, setActiveGalleryPage] = useState(0);

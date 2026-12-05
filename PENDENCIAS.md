@@ -217,6 +217,9 @@ Os scripts existem (`scripts/reservas/db/backup-turso-logical.js` e `verify-logi
 ### B7. E-mail
 
 - O código cai em `smtp.gmail.com` quando `SMTP_HOST` não está definido e o remetente é sempre o `SMTP_USER` (`src/lib/email.ts`). O endereço de recepção padrão é `contato@pousadadelplata.com.br`, sobreposto por `CONTACT_RECEIVER_EMAIL`.
+- [x] 2026-12-05: **dados de contato numa fonte única.** E-mail, WhatsApp, telefone fixo, endereço, mapa, Instagram e Facebook saíram de 16 arquivos e passaram a viver em `src/constants/hotel.ts` (`HOTEL_CONTACT`/`HOTEL_WHATSAPP_URL`), com as variáveis de ambiente (`HOTEL_EMAIL`, `CONTACT_RECEIVER_EMAIL`, `HOTEL_WHATSAPP`, `NEXT_PUBLIC_HOTEL_WHATSAPP`) ainda na frente como prioridade. Nenhum valor mudou no site: foi troca mecânica. Teste de regressão em `src/constants/hotel.test.tsx`. Mesmo padrão do Refúgio Serrano, da Pousada Paraíso e do Villa Verona; convenção registrada na skill `espelho-site-booking`.
+  - [ ] Falta levantar **razão social e CNPJ** para entrarem na constante (o Refúgio e o Paraíso já têm e publicam no rodapé). Aqui não existem em lugar nenhum do código; publicar no rodapé depende de decisão do dono.
+  - O domínio `https://www.pousadadelplata.com.br` continua escrito à mão em `src/lib/coupons/booking-link.ts` e nos dois endpoints do admin (`assist-email`, `discount`) — é fonte única à parte, ligada a `NEXT_PUBLIC_SITE_URL`/`APP_URL` (B11), e não entrou nesta mudança.
 - [ ] *(conferir)* Qual provedor está em uso em produção e com que caixa.
 - [ ] **SMTP no domínio próprio** (`@pousadadelplata.com.br`), com **SPF, DKIM e DMARC** no DNS. Sem isso os e-mails caem no spam.
 - [ ] *(conferir)* `CONTACT_RECEIVER_EMAIL` apontando para a caixa que a recepção realmente lê.
@@ -278,6 +281,7 @@ O que as outras três já resolveram e vale avaliar aqui:
 - [ ] **Do Refúgio Serrano:** pagamento só pelo Asaas, com webhook tratando parcelas do cartão (B1) e dependências atualizadas (B6). O prazo de 60 min + 60 min de folga, as rotas de e-mail fechadas e o aviso à equipe só na confirmada **já estão** aqui.
 - [ ] **Da Pousada Paraíso:** mínimo de noites em feriados num lugar único (`src/constants/stay.ts` lá; aqui está espalhado entre `specialDates.ts` e as promoções) e **redirects de SEO** ao trocar de domínio (B11). Galerias com carrossel, expiração por cron e integração de ocupação com PMS externo **já estão** aqui.
 - [ ] **Do Villa Verona:** o adaptador do Asaas isolado em branch é o mesmo caminho da B1; o backup sem destino persistente é a mesma pendência da B5 (dá para resolver uma vez e portar para as duas).
+- [x] 2026-12-05: a **fonte única dos dados de contato** (`src/constants/hotel.ts`), que vinha do Refúgio Serrano e da Pousada Paraíso, foi aplicada aqui e no Villa Verona no mesmo dia. As quatro pousadas seguem o mesmo padrão (ver B7).
 - [ ] **Pendências abertas do `todo.md` deste projeto**, ainda sem decisão: cupom de 5% por reserva abandonada (regra, validade, vínculo com e-mail/telefone, envio no e-mail de recuperação) e campo de busca por código/nome no painel de reservas.
 
 ## Fluxo de pagamento: melhorias em aberto (do antigo `todo.md`)

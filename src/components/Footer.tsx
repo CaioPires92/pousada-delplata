@@ -3,6 +3,7 @@
 import { MapPin, Phone, Mail, MessageCircle, Instagram, Facebook } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
+import { HOTEL_CONTACT, HOTEL_WHATSAPP_URL } from "@/constants/hotel";
 
 export default function Footer() {
     const currentYear = new Date().getFullYear();
@@ -59,35 +60,35 @@ export default function Footer() {
                             <li className="flex items-start gap-3 text-white/80">
                                 <MapPin className="w-5 h-5 mt-1 flex-shrink-0 text-secondary" />
                                 <div>
-                                    <p>R. Vicente Frederico Leporas, 151</p>
-                                    <p>Bairro das Posses, Serra Negra - SP, 13930-000</p>
+                                    <p>{HOTEL_CONTACT.addressLine}</p>
+                                    <p>{HOTEL_CONTACT.cityLine}</p>
                                 </div>
                             </li>
                             <li className="flex items-center gap-3 text-white/80 hover:text-secondary transition-colors">
                                 <Phone className="w-5 h-5 flex-shrink-0" />
-                                <a href="tel:+551938422559">(19) 3842-2559</a>
+                                <a href={`tel:+${HOTEL_CONTACT.landlineDigits}`}>{HOTEL_CONTACT.landlineDisplay}</a>
                             </li>
                             <li className="flex items-center gap-3 text-white/80 hover:text-secondary transition-colors">
                                 <MessageCircle className="w-5 h-5 flex-shrink-0" />
-                                <a href="https://wa.me/5519999654866" target="_blank" rel="noopener noreferrer">
-                                    (19) 99965-4866
+                                <a href={HOTEL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">
+                                    {HOTEL_CONTACT.phoneDisplay}
                                 </a>
                             </li>
                             <li className="flex items-center gap-3 text-white/80 hover:text-secondary transition-colors">
                                 <Mail className="w-5 h-5 flex-shrink-0" />
-                                <a href="mailto:contato@pousadadelplata.com.br">
-                                    contato@pousadadelplata.com.br
+                                <a href={`mailto:${HOTEL_CONTACT.email}`}>
+                                    {HOTEL_CONTACT.email}
                                 </a>
                             </li>
                             <li className="flex items-center gap-3 text-white/80 hover:text-secondary transition-colors">
                                 <Instagram className="w-5 h-5 flex-shrink-0" />
-                                <a href="https://www.instagram.com/pousadadelplata/" target="_blank" rel="noopener noreferrer">
+                                <a href={HOTEL_CONTACT.instagramUrl} target="_blank" rel="noopener noreferrer">
                                     Instagram
                                 </a>
                             </li>
                             <li className="flex items-center gap-3 text-white/80 hover:text-secondary transition-colors">
                                 <Facebook className="w-5 h-5 flex-shrink-0" />
-                                <a href="https://www.facebook.com/Delplata/?locale=pt_BR" target="_blank" rel="noopener noreferrer">
+                                <a href={HOTEL_CONTACT.facebookUrl} target="_blank" rel="noopener noreferrer">
                                     Facebook
                                 </a>
                             </li>

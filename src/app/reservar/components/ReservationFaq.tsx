@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { HOTEL_CONTACT } from '@/constants/hotel';
 
 const FAQ_ITEMS = [
     {
@@ -41,7 +42,7 @@ export default function ReservationFaq() {
                     <Link href="/politica-de-cancelamento" className="font-medium text-primary underline underline-offset-2">
                         política de cancelamento
                     </Link>{' '}
-                    ou fale com a pousada pelo WhatsApp (19) 99965-4866.
+                    ou fale com a pousada pelo WhatsApp {HOTEL_CONTACT.phoneDisplay}.
                 </p>
             </div>
         </section>
