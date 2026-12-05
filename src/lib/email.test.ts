@@ -145,4 +145,57 @@ describe('booking emails', () => {
         expect(message.html).not.toContain('Seu cupom');
         expect(message.html).not.toContain('Não cumulativo');
     });
+
+    it('leva o resumo da política de cancelamento e o link da página no voucher de confirmação', async () => {
+        const { buildBookingConfirmationEmailHtml } = await import('./email');
+        const { CANCELLATION_TIERS } = await import('@/constants/cancellation-policy');
+
+        const html = buildBookingConfirmationEmailHtml(bookingEmailData);
+
+        // Link da página publicada.
+        expect(html).toContain('/politica-de-cancelamento');
+        expect(html).toContain('Política de cancelamento');
+
+        // Faixas vindas da fonte única, nunca escritas à mão no corpo do e-mail.
+        for (const tier of CANCELLATION_TIERS) {
+            expect(html).toContain(tier.label);
+            expect(html).toContain(tier.outcome);
+        }
+        expect(html).toContain('há estorno de 50% do valor pago');
+        expect(html).toContain('não há estorno nem crédito');
+    });
+
+    it('mudar a constante muda o texto mostrado no e-mail de confirmação', async () => {
+        vi.resetModules();
+        vi.doMock('@/constants/cancellation-policy', async () => {
+            const real = await vi.importActual<typeof import('@/constants/cancellation-policy')>('@/constants/cancellation-policy');
+            return {
+                ...real,
+                CANCELLATION_TIERS: [
+                    { label: 'Faixa de teste', outcome: 'há estorno de 42% do valor pago', highlight: true },
+                ],
+            };
+        });
+
+        try {
+            const { buildBookingConfirmationEmailHtml } = await import('./email');
+            const html = buildBookingConfirmationEmailHtml(bookingEmailData);
+
+            expect(html).toContain('Faixa de teste');
+            expect(html).toContain('há estorno de 42% do valor pago');
+            expect(html).not.toContain('há estorno de 50% do valor pago');
+        } finally {
+            vi.doUnmock('@/constants/cancellation-policy');
+            vi.resetModules();
+        }
+    });
+
+    it('leva a política de cancelamento também no e-mail de reserva pendente', async () => {
+        const { buildBookingPendingEmailHtml } = await import('./email');
+
+        const html = buildBookingPendingEmailHtml({ ...bookingEmailData, bookingStatus: 'PENDING', paymentStatus: 'PENDING' });
+
+        expect(html).toContain('/politica-de-cancelamento');
+        expect(html).toContain('há estorno de 50% do valor pago');
+    });
 });
