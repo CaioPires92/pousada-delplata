@@ -109,6 +109,25 @@ describe('consultarReserva', () => {
     expect(JSON.stringify(r)).not.toContain('João');
   });
 
+  it('nome que casa com MAIS DE UM hóspede não devolve reserva de ninguém', async () => {
+    // Medido com o Hospedin real em 05/12/2026: "maria" casava com vários cadastros, e a versão
+    // anterior devolvia as 3 reservas juntas — estadia de estranho contada para o hóspede errado.
+    vi.spyOn(hospedinV3, 'listGuestsByName').mockResolvedValue([
+      { id: 1, name: 'Maria Silva' },
+      { id: 2, name: 'Maria Souza' },
+    ]);
+    const listar = vi.spyOn(hospedinV3, 'listReservations');
+    expect(await consultarReserva({ nome: 'maria' })).toEqual({ achou: false, motivo: 'ambiguo' });
+    expect(listar).not.toHaveBeenCalled();
+  });
+
+  it('um hóspede só: devolve as reservas dele', async () => {
+    vi.spyOn(hospedinV3, 'listGuestsByName').mockResolvedValue([{ id: 7, name: 'João da Silva' }]);
+    vi.spyOn(hospedinV3, 'listReservations').mockResolvedValue([reservaCrua] as any);
+    const r = await consultarReserva({ nome: 'joao da silva' });
+    expect(r.achou).toBe(true);
+  });
+
   it('nome curto não vira varredura da pousada inteira', async () => {
     const porNome = vi.spyOn(hospedinV3, 'listGuestsByName');
     const r = await consultarReserva({ nome: 'jo' });

@@ -89,7 +89,7 @@ function diaRelativo(dias: number, hoje = new Date()) {
 
 export type ResultadoConsulta =
   | { achou: true; reservas: ReservaPublica[] }
-  | { achou: false; motivo: 'sem_resultado' | 'termo_curto' };
+  | { achou: false; motivo: 'sem_resultado' | 'termo_curto' | 'ambiguo' };
 
 /**
  * Procura reserva por nome do hóspede OU pelo número da reserva do Booking.
@@ -125,10 +125,14 @@ export async function consultarReserva(
   const hospedes = await hospedinV3.listGuestsByName(nome);
   if (hospedes.length === 0) return { achou: false, motivo: 'sem_resultado' };
 
-  const achadas: ReservaPublica[] = [];
-  for (const hospede of hospedes.slice(0, 5)) {
-    const reservas = await hospedinV3.listReservations({ guestId: hospede.id }, 3);
-    for (const reserva of reservas) achadas.push(paraReservaPublica(reserva));
-  }
+  // **Mais de um hóspede com esse nome: não devolve nada.** Medido contra o Hospedin real em
+  // 05/12/2026: "maria" casou com vários cadastros e teria devolvido 3 reservas de pessoas
+  // diferentes — a secretária confirmaria ao hóspede data que não é dele, e pior, contaria a
+  // estadia de outra pessoa a um estranho. Nome comum é exatamente o caso em que isso acontece.
+  // Quem chama pede o nome completo ou o número da reserva.
+  if (hospedes.length > 1) return { achou: false, motivo: 'ambiguo' };
+
+  const reservas = await hospedinV3.listReservations({ guestId: hospedes[0].id }, 3);
+  const achadas = reservas.map(paraReservaPublica);
   return achadas.length > 0 ? { achou: true, reservas: achadas } : { achou: false, motivo: 'sem_resultado' };
 }
