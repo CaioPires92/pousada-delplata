@@ -3,7 +3,7 @@
 **Esta é a única lista de pendências do repositório.** Os agentes (Claude Code e Codex) leem este arquivo a cada pedido de alteração e lembram o que está aberto (ver `CLAUDE.md` e `AGENTS.md`). Em 2026-11-27 ela absorveu o antigo `docs/PENDENCIAS.md` (backlog do motor, levantamento de 2026-11-21) e o antigo `todo.md` (melhorias do fluxo de pagamento); os originais ficam em `docs/root-legacy/` com o texto completo.
 
 Como ler:
-- **Abertas (1 a 8):** o que está em andamento agora, com o contexto mais recente (site, novo layout, motor, Hospedin).
+- **Abertas (1 a 9):** o que está em andamento agora, com o contexto mais recente (site, novo layout, motor, Hospedin).
 - **Backlog do motor e da operação (B1 a B13):** o levantamento de 2026-11-21: pagamento, crons, backup, segurança, e-mail, testes, domínio e SEO, branches. Os temas que repetem os itens 2, 3, 4, 5 e 6 acima valem pelo item numerado (mais recente).
 - **Fluxo de pagamento (C1 a C5):** o que sobrou do `todo.md`.
 - **Concluídas:** por data.
