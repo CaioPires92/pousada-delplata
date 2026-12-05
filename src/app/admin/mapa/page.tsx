@@ -47,6 +47,7 @@ import {
     type InventoryField,
 } from './inventory-grid';
 import { getRoomSortPriority, normalizeRoomName } from './room-order';
+import { buildFourGuestSyncReport, type FourGuestSyncReportItem } from './four-guest-report';
 
 interface RoomType {
     id: string;
@@ -121,37 +122,6 @@ type InventoryOverrideWarning = {
     automaticAvailable: number;
     safetyBuffer: number;
 };
-
-type FourGuestSyncReportItem = {
-    roomName: string;
-    kind: 'info' | 'error';
-    message: string;
-    preview: Array<{ date: string; before: number | null; after: number; hospedinUnits: number; manual: number | null }>;
-};
-
-/** Resumo do estoque de 4 pessoas por tipo de quarto: só o que importa (ensaio, erro ou tipo pulado). */
-function buildFourGuestSyncReport(results: any[]): FourGuestSyncReportItem[] {
-    const items: FourGuestSyncReportItem[] = [];
-    for (const result of results) {
-        const fg = result?.fourGuest;
-        if (!fg) continue;
-        const roomName = String(result.roomName ?? '');
-        if (fg.error) {
-            items.push({ roomName, kind: 'error', message: `Erro ao ler os quartos de 4: ${fg.error}`, preview: [] });
-        } else if (fg.skipped) {
-            items.push({ roomName, kind: 'info', message: `Pulado: ${fg.skipped}`, preview: [] });
-        } else if (fg.mode === 'dry-run') {
-            const assumed = fg.capacityAssumed ? ' O teto do quarto está em 0: o ensaio usou o total de quartos de 4 como teto.' : '';
-            items.push({
-                roomName,
-                kind: 'info',
-                message: `ENSAIO (nada foi gravado). ${fg.daysChanged} dia(s) mudariam, de ${fg.daysSynced} lidos.${assumed}`,
-                preview: Array.isArray(fg.preview) ? fg.preview : [],
-            });
-        }
-    }
-    return items;
-}
 
 type HospedinSyncWarning = {
     roomName: string;

@@ -198,7 +198,7 @@ describe("/api/agents/quote", () => {
       discountAmount: 607.09,
     });
     expect(data.options[0].dailyAverage).toBeCloseTo(297.82, 2);
-    expect(data.options[0].discountLabel).toBe("EXCLUSIVO DO SITE");
+    expect(data.options[0].discountLabel).toBe("💻 Desconto do site: 25,4% OFF");
   });
 
   it("nao corta acomodacao disponivel da lista", async () => {

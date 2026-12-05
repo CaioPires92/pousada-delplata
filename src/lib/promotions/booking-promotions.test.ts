@@ -127,25 +127,28 @@ describe('promoções da pousada (como no Booking)', () => {
         expect(names(r)).toEqual(['genius', 'nr']);
     });
 
-    it('o que o hóspede vê: selo com o percentual real e preço que bate (caso da tela: R$ 449 → R$ 307,12)', () => {
+    it('o que o hóspede vê: UMA promoção, com o percentual real e preço que bate (caso da tela: R$ 449 → R$ 307,12)', () => {
         const r = quote({ checkIn: '2026-11-12', checkOut: '2026-11-13', perNight: 449 });
         const pub = toPublicPromotion(r!);
         expect(449 - pub.discountAmount).toBeCloseTo(307.12, 1);
-        expect(pub.badgeLabel).toBe('🔥 Última hora + 🏡 Reserva direta: 31,6% OFF');
-        expect(pub.items.map((i) => i.name)).toEqual(['Última hora', 'Desconto reserva direta']);
-        expect(JSON.stringify({ name: pub.name, badgeLabel: pub.badgeLabel, items: pub.items })).not.toMatch(/Genius|reembols/i); // nenhum nome interno vaza
+        expect(pub.badgeLabel).toBe('💻 Desconto do site: 31,6% OFF');
+        expect(pub.items.map((i) => i.name)).toEqual(['Desconto do site']);
+        // nenhum nome interno vaza (nem o das campanhas de data)
+        expect(JSON.stringify({ name: pub.name, badgeLabel: pub.badgeLabel, items: pub.items })).not.toMatch(/Genius|reembols|Última hora/i);
     });
 
-    it('no celular o selo junta as duas visíveis e mostra o total', () => {
+    it('no celular o desconto é maior, mas o selo continua sendo uma promoção só', () => {
         const r = quote({ checkIn: '2026-12-11', checkOut: '2026-12-13', perNight: 599, isMobile: true });
         const pub = toPublicPromotion(r!);
-        expect(pub.badgeLabel).toBe('🐦 Reserva antecipada + 📱 Tarifa mobile + 🏡 Reserva direta: 38,4% OFF');
+        expect(pub.badgeLabel).toBe('💻 Desconto do site: 38,4% OFF');
+        expect(pub.items).toHaveLength(1);
     });
 
-    it('só Genius + Não reembolsável (categoria Reserva direta): selo e linha únicos', () => {
+    it('só Genius + Não reembolsável: mesmo selo, uma linha, desconto inteiro', () => {
         const r = quote({ checkIn: '2026-11-20', checkOut: '2026-11-22', perNight: 699 });
         const pub = toPublicPromotion(r!);
-        expect(pub.badgeLabel).toBe('🏡 Reserva direta: 24% OFF');
-        expect(pub.items.map((i) => i.name)).toEqual(['Desconto reserva direta']);
+        expect(pub.badgeLabel).toBe('💻 Desconto do site: 24% OFF');
+        expect(pub.items.map((i) => i.name)).toEqual(['Desconto do site']);
+        expect(pub.items[0].discountAmount).toBe(pub.discountAmount);
     });
 });

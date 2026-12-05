@@ -3,11 +3,10 @@ import {
     calculatePromotionDiscount,
     daysBetween,
     defaultBadgeLabel,
-    DIRECT_BOOKING_BADGE_TAG,
-    HIDDEN_PROMOTION_PUBLIC_NAME,
+    PUBLIC_PROMOTION_BADGE_TAG,
+    PUBLIC_PROMOTION_NAME,
     resolveBestPromotion,
     toPublicPromotion,
-    stripPercentFromLabel,
     todayDayKey,
     type PromotionRule,
 } from '@/lib/promotions/engine';
@@ -289,32 +288,35 @@ describe('showBadge / toPublicPromotion', () => {
         expect(r?.items.map((i) => [i.id, i.showBadge])).toEqual([['a', false], ['b', true]]);
     });
 
-    it('uma única promoção visível, sem ocultas e com o % igual ao do total: nada muda (etiqueta digitada preservada)', () => {
+    it('uma promoção só, com etiqueta digitada no painel: o hóspede vê a promoção única do site', () => {
         const r = resolveBestPromotion({ ...base, promotions: [rule({ badgeLabel: '🔥 Super oferta 10% OFF' })] })!;
-        expect(toPublicPromotion(r)).toBe(r);
+        const pub = toPublicPromotion(r);
+        expect(pub.name).toBe(PUBLIC_PROMOTION_NAME);
+        expect(pub.badgeLabel).toBe(`${PUBLIC_PROMOTION_BADGE_TAG}: 10% OFF`);
+        expect(pub.items).toHaveLength(1);
+        expect(pub.discountAmount).toBe(r.discountAmount);
     });
 
-    it('promoções ocultas viram UMA linha neutra e o nome interno some', () => {
+    it('várias promoções acumuladas viram UMA linha e nenhum nome interno escapa', () => {
         const r = resolveBestPromotion({
             ...base,
             promotions: [stack('g', 20, { showBadge: false, name: 'Genius dinâmico (interno)' }), stack('n', 5, { showBadge: false, name: 'Não reembolsável (interno)' }), stack('e', 10)],
         })!;
         const pub = toPublicPromotion(r);
 
-        expect(pub.items.map((i) => i.name)).toEqual(['Interna e', HIDDEN_PROMOTION_PUBLIC_NAME]);
-        expect(JSON.stringify(pub)).not.toMatch(/Genius|reembolsável/i);
-        // O total descontado é exatamente o mesmo.
-        const sum = pub.items.reduce((acc, i) => acc + i.discountAmount, 0);
-        expect(Math.round(sum * 100)).toBe(Math.round(r.discountAmount * 100));
+        expect(pub.items.map((i) => i.name)).toEqual([PUBLIC_PROMOTION_NAME]);
+        expect(JSON.stringify(pub)).not.toMatch(/Genius|reembolsável|Interna/i);
+        // O total descontado é exatamente o mesmo, agora numa linha só.
+        expect(pub.items[0].discountAmount).toBe(r.discountAmount);
         expect(pub.discountAmount).toBe(r.discountAmount);
-        expect(pub.items.at(-1)?.showBadge).toBe(false);
     });
 
-    it('com todas ocultas o selo é só a categoria Reserva direta (sem nome de promoção)', () => {
+    it('com todas as promoções ocultas o hóspede vê o mesmo selo', () => {
         const r = resolveBestPromotion({ ...base, promotions: [stack('a', 20, { showBadge: false })] })!;
         const pub = toPublicPromotion(r);
-        expect(pub.badgeLabel).toBe(`${DIRECT_BOOKING_BADGE_TAG}: 20% OFF`);
-        expect(pub.items.filter((i) => i.showBadge)).toHaveLength(0);
+        expect(pub.badgeLabel).toBe(`${PUBLIC_PROMOTION_BADGE_TAG}: 20% OFF`);
+        expect(pub.items).toHaveLength(1);
+        expect(pub.items[0].showBadge).toBe(true);
         expect(pub.discountAmount).toBe(200);
     });
 });
@@ -408,13 +410,13 @@ describe('noite a noite: datas removidas, dias da semana e valores por noite', (
 });
 
 
-describe('etiqueta pública mostra o percentual REAL da reserva', () => {
+describe('etiqueta pública: uma promoção só, com o percentual REAL da reserva', () => {
     const stack = (id: string, percent: number, over: Partial<PromotionRule> = {}) =>
         rule({ id, name: `Interna ${id}`, discountPercent: percent, stackWithPromotions: true, ...over });
     const resolve = (promotions: PromotionRule[], extra: Record<string, unknown> = {}) =>
         resolveBestPromotion({ ...base, promotions, ...extra })!;
 
-    it('caso real: R$ 449 com Genius 20% + Última hora 10% + Não reembolsável 5% (ocultas) vira "31,6% OFF"', () => {
+    it('caso real: R$ 449 com Genius 20% + Última hora 10% + Não reembolsável 5% vira "31,6% OFF" numa etiqueta só', () => {
         const r = resolve(
             [
                 stack('genius', 20, { showBadge: false }),
@@ -425,32 +427,27 @@ describe('etiqueta pública mostra o percentual REAL da reserva', () => {
         );
         const pub = toPublicPromotion(r);
         expect(449 - pub.discountAmount).toBeCloseTo(307.12, 1);
-        expect(pub.badgeLabel).toBe('🔥 Última hora + 🏡 Reserva direta: 31,6% OFF');
+        expect(pub.badgeLabel).toBe(`${PUBLIC_PROMOTION_BADGE_TAG}: 31,6% OFF`);
         expect(pub.discountPercent).toBe(31.6);
-        // a linha da promoção visível perde o "10%" do nome; as ocultas viram a linha neutra
-        expect(pub.items.map((i) => i.name)).toEqual(['Última hora', HIDDEN_PROMOTION_PUBLIC_NAME]);
-        // o total descontado não muda
+        // uma linha só no resumo, com o desconto inteiro
+        expect(pub.items.map((i) => i.name)).toEqual([PUBLIC_PROMOTION_NAME]);
         expect(pub.discountAmount).toBe(r.discountAmount);
+        expect(pub.items[0].discountAmount).toBe(r.discountAmount);
     });
 
-    it('duas promoções visíveis acumuladas viram uma etiqueta só com o percentual total', () => {
+    it('duas promoções visíveis acumuladas também viram uma etiqueta só', () => {
         const r = resolve([
             stack('a', 10, { name: 'Reserva antecipada 10%', badgeLabel: '🐦 Reserva antecipada: 10% OFF' }),
             stack('b', 10, { name: 'Mobile 10%', badgeLabel: '📱 Tarifa mobile: 10% OFF' }),
         ]);
         const pub = toPublicPromotion(r);
-        expect(pub.badgeLabel).toBe('🐦 Reserva antecipada + 📱 Tarifa mobile: 19% OFF'); // 10% e depois 10% do saldo
-        expect(pub.items.map((i) => i.name)).toEqual(['Reserva antecipada', 'Mobile']);
+        expect(pub.badgeLabel).toBe(`${PUBLIC_PROMOTION_BADGE_TAG}: 19% OFF`); // 10% e depois 10% do saldo
+        expect(pub.items.map((i) => i.name)).toEqual([PUBLIC_PROMOTION_NAME]);
     });
 
     it('o percentual é arredondado na primeira casa (R$ 449 → R$ 307,12 é 31,599%, mostrado como 31,6%)', () => {
         const r = resolve([stack('a', 20, { showBadge: false }), stack('b', 10, { badgeLabel: 'Oferta B: 10% OFF' }), stack('c', 5, { showBadge: false })], { eligibleAmount: 449, checkOut: '2026-11-13', checkIn: '2026-11-12' });
-        expect(toPublicPromotion(r).badgeLabel).toBe('Oferta B + 🏡 Reserva direta: 31,6% OFF');
-    });
-
-    it('etiqueta sem percentual escrito ganha o percentual real no fim', () => {
-        const r = resolve([stack('g', 20, { showBadge: false }), stack('x', 10, { badgeLabel: 'Oferta especial' })]);
-        expect(toPublicPromotion(r).badgeLabel).toBe('Oferta especial + 🏡 Reserva direta: 28% OFF');
+        expect(toPublicPromotion(r).badgeLabel).toBe(`${PUBLIC_PROMOTION_BADGE_TAG}: 31,6% OFF`);
     });
 
     it('promoção que vale só em parte das noites mostra o percentual efetivo, não o nominal', () => {
@@ -458,19 +455,10 @@ describe('etiqueta pública mostra o percentual REAL da reserva', () => {
         // noites 12 e 13 (R$ 1000 no total): só a noite de 12 recebe → R$ 50 = 5% do total
         const r = resolve([p], { checkOut: '2026-11-14' });
         expect(r.discountAmount).toBe(50);
-        expect(toPublicPromotion(r).badgeLabel).toBe('🌿 Temporada: 5% OFF');
+        expect(toPublicPromotion(r).badgeLabel).toBe(`${PUBLIC_PROMOTION_BADGE_TAG}: 5% OFF`);
     });
 
-    it('Genius + Não reembolsável (categoria Reserva direta) aparecem como UMA etiqueta e UMA linha, nunca duas', () => {
-        const r = resolve([stack('g', 20, { showBadge: false, name: 'Genius' }), stack('n', 5, { showBadge: false, name: 'Não reembolsável' })]);
-        const pub = toPublicPromotion(r);
-        expect(pub.badgeLabel).toBe('🏡 Reserva direta: 24% OFF'); // 20% e depois 5% do saldo
-        expect(pub.items).toHaveLength(1);
-        expect(pub.items[0].name).toBe(HIDDEN_PROMOTION_PUBLIC_NAME);
-        expect(pub.items[0].discountAmount).toBe(240); // a soma das duas
-    });
-
-    it('qualquer promoção nova com a etiqueta oculta entra sozinha na mesma categoria', () => {
+    it('nenhuma promoção interna aparece no que vai para o hóspede, nem uma nova', () => {
         const r = resolve([
             stack('g', 20, { showBadge: false }),
             stack('n', 5, { showBadge: false }),
@@ -478,17 +466,8 @@ describe('etiqueta pública mostra o percentual REAL da reserva', () => {
             stack('v', 10, { badgeLabel: '🔥 Última hora: 10% OFF' }),
         ]);
         const pub = toPublicPromotion(r);
-        expect(pub.items.map((i) => i.name)).toEqual(['Interna v', HIDDEN_PROMOTION_PUBLIC_NAME]);
-        expect(pub.badgeLabel).toMatch(/^🔥 Última hora \+ 🏡 Reserva direta: /);
-        expect(JSON.stringify(pub)).not.toMatch(/Convênio/);
-    });
-
-    it('stripPercentFromLabel tira o percentual escrito à mão e nada além disso', () => {
-        expect(stripPercentFromLabel('🔥 Última hora: 10% OFF')).toBe('🔥 Última hora');
-        expect(stripPercentFromLabel('🐦 Reserva Antecipada: 15,5% OFF')).toBe('🐦 Reserva Antecipada');
-        expect(stripPercentFromLabel('Mobile 10%')).toBe('Mobile');
-        expect(stripPercentFromLabel('Semana Santa 2027')).toBe('Semana Santa 2027');
-        expect(stripPercentFromLabel('10% OFF')).toBe('');
-        expect(stripPercentFromLabel('Oferta - 20% de desconto')).toBe('Oferta');
+        expect(pub.items.map((i) => i.name)).toEqual([PUBLIC_PROMOTION_NAME]);
+        expect(pub.badgeLabel).toMatch(/^💻 Desconto do site: /);
+        expect(JSON.stringify(pub)).not.toMatch(/Convênio|Última hora|Interna/);
     });
 });
