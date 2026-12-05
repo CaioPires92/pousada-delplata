@@ -467,7 +467,7 @@ describe('etiqueta pública: uma promoção só, com o percentual REAL da reserv
         ]);
         const pub = toPublicPromotion(r);
         expect(pub.items.map((i) => i.name)).toEqual([PUBLIC_PROMOTION_NAME]);
-        expect(pub.badgeLabel).toMatch(/^💻 Exclusivo do site: /);
+        expect(pub.badgeLabel).toMatch(/^💻 Desconto do site: /);
         expect(JSON.stringify(pub)).not.toMatch(/Convênio|Última hora|Interna/);
     });
 });

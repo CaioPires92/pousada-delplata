@@ -131,8 +131,8 @@ describe('promoções da pousada (como no Booking)', () => {
         const r = quote({ checkIn: '2026-11-12', checkOut: '2026-11-13', perNight: 449 });
         const pub = toPublicPromotion(r!);
         expect(449 - pub.discountAmount).toBeCloseTo(307.12, 1);
-        expect(pub.badgeLabel).toBe('💻 Exclusivo do site: 31,6% OFF');
-        expect(pub.items.map((i) => i.name)).toEqual(['Desconto exclusivo do site']);
+        expect(pub.badgeLabel).toBe('💻 Desconto do site: 31,6% OFF');
+        expect(pub.items.map((i) => i.name)).toEqual(['Desconto do site']);
         // nenhum nome interno vaza (nem o das campanhas de data)
         expect(JSON.stringify({ name: pub.name, badgeLabel: pub.badgeLabel, items: pub.items })).not.toMatch(/Genius|reembols|Última hora/i);
     });
@@ -140,15 +140,15 @@ describe('promoções da pousada (como no Booking)', () => {
     it('no celular o desconto é maior, mas o selo continua sendo uma promoção só', () => {
         const r = quote({ checkIn: '2026-12-11', checkOut: '2026-12-13', perNight: 599, isMobile: true });
         const pub = toPublicPromotion(r!);
-        expect(pub.badgeLabel).toBe('💻 Exclusivo do site: 38,4% OFF');
+        expect(pub.badgeLabel).toBe('💻 Desconto do site: 38,4% OFF');
         expect(pub.items).toHaveLength(1);
     });
 
     it('só Genius + Não reembolsável: mesmo selo, uma linha, desconto inteiro', () => {
         const r = quote({ checkIn: '2026-11-20', checkOut: '2026-11-22', perNight: 699 });
         const pub = toPublicPromotion(r!);
-        expect(pub.badgeLabel).toBe('💻 Exclusivo do site: 24% OFF');
-        expect(pub.items.map((i) => i.name)).toEqual(['Desconto exclusivo do site']);
+        expect(pub.badgeLabel).toBe('💻 Desconto do site: 24% OFF');
+        expect(pub.items.map((i) => i.name)).toEqual(['Desconto do site']);
         expect(pub.items[0].discountAmount).toBe(pub.discountAmount);
     });
 });

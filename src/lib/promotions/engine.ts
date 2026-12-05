@@ -424,9 +424,9 @@ export function resolveBestPromotion(input: ResolvePromotionInput): ResolvedProm
 }
 
 /** Nome da promoção única que o hóspede vê, qualquer que seja a combinação interna. */
-export const PUBLIC_PROMOTION_NAME = 'Desconto exclusivo do site';
+export const PUBLIC_PROMOTION_NAME = 'Desconto do site';
 /** A mesma promoção como etiqueta do selo no cartão do quarto. */
-export const PUBLIC_PROMOTION_BADGE_TAG = '💻 Exclusivo do site';
+export const PUBLIC_PROMOTION_BADGE_TAG = '💻 Desconto do site';
 /** Id da linha única no resumo da reserva (serve de chave de lista nas telas). */
 export const PUBLIC_PROMOTION_ITEM_ID = 'site-exclusive';
 
@@ -442,7 +442,7 @@ function roundToTenth(value: number) {
 /**
  * Versão da promoção resolvida que vai para o hóspede (API pública / telas).
  *
- * O hóspede vê SEMPRE **uma promoção só** — "Exclusivo do site" — com o desconto em reais e o
+ * O hóspede vê SEMPRE **uma promoção só** — "Desconto do site" — com o desconto em reais e o
  * percentual REAIS da reserva (a soma de tudo o que valeu na data). Decidido pelo dono em
  * 05/12/2026; antes o selo juntava os nomes ("Oferta especial + Exclusivo do site + 🏡 Reserva
  * direta: 25,4% OFF") e o resumo tinha uma linha por promoção.
@@ -451,6 +451,10 @@ function roundToTenth(value: number) {
  * para **controle interno**: o painel mostra cada uma, e a reserva guarda o detalhe no snapshot
  * (`promotionName` / `promotionBreakdown`, gravados a partir da promoção interna) que vai para o
  * admin e para a observação do Hospedin. O valor do desconto não muda — só a identificação.
+ *
+ * O nome NÃO é "Exclusivo do site": esse já é o nome, no painel, da promoção `bk-site` de 5% —
+ * a paridade que mantém o site abaixo do piso do Booking. O rótulo público carrega o desconto
+ * inteiro, bem maior que esses 5%, então o mesmo nome nos dois lados confundiria a leitura.
  */
 export function toPublicPromotion(promotion: ResolvedPromotion): ResolvedPromotion {
     const eligibleAmount =
