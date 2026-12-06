@@ -119,10 +119,17 @@ sha256 (`src/lib/policies.ts`). Mesma convenção nas quatro pousadas (skill `es
       por `turso db shell`: as duas tabelas existem com exatamente o schema e os índices da migração
       `20261128170000_policy_acceptance`. O arquivo fica no repo como registro; não precisa rodar
       nada no banco antes de subir este código.
-- [x] **Captura já rodada e em dia**, em 2026-11-28: as 3 versões no banco
-      (`politica-de-cancelamento` v2026-11-25, `termos-e-condicoes` e `politica-de-privacidade`
-      v2026-02-12) batem com a data de "Última atualização" das páginas de hoje. Diferente do Villa
-      e do Refúgio, onde a captura ficou velha depois da régua nova de 2026-12-05.
+- [ ] **Captura de 28/11 está desatualizada em 2 dos 3 documentos — e a data não denuncia.**
+      Conferido em 2026-12-05 comparando o hash do banco com o texto do site no ar:
+      `termos-e-condicoes` (banco `d1ea5188ad3f…` vs site `9c37a32bf059…`) e
+      `politica-de-cancelamento` (banco `131301c5415d…` vs site `30b568480d9c…`) **mudaram sem
+      trocar a data de "Última atualização"**, então continuam no banco como v2026-02-12 e
+      v2026-11-25 com texto que não é mais o que o hóspede lê. Só `politica-de-privacidade`
+      v2026-02-12 está idêntica. O script se recusa a sobrescrever versão igual, e está certo:
+      linha congelada não se reescreve.
+      Conserto: **mudar a data de "Última atualização" nessas duas páginas**, subir, e recapturar
+      (`node scripts/reservas/db/capturar-politicas.js --site https://www.pousadadelplata.com.br --aplicar`).
+      O mesmo acontece no Villa Verona, com termos e privacidade.
 - [ ] **Recapturar a cada mudança** nessas três páginas, lembrando de mudar a data de "Última
       atualização" — é ela que vira a versão:
       `node scripts/reservas/db/capturar-politicas.js --site https://www.pousadadelplata.com.br --aplicar`
