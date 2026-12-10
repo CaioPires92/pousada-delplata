@@ -1153,6 +1153,9 @@ function ReservarContent() {
                     guest,
                     website,
                     coupon: couponPayload,
+                    // Vai para o servidor e fica gravado com data, IP e versão dos documentos
+                    // (src/lib/policies.ts). A API recusa a reserva sem isto.
+                    termsAccepted,
                 }),
             });
 
@@ -1160,6 +1163,7 @@ function ReservarContent() {
                 const errorData = await bookingResponse.json().catch(() => ({}));
                 const knownMessages: Record<string, string> = {
                     required_fields_missing: 'Preencha os dados obrigatórios do hóspede e da estadia antes de continuar.',
+                    terms_not_accepted: 'Por favor, aceite os termos e condições.',
                     room_unavailable: 'Essa acomodação não está mais disponível para a ocupação selecionada. Faça uma nova busca.',
                     min_stay_required: `Para esta data, a estadia mínima é de ${Number(errorData?.minLos) || 1} noite${Number(errorData?.minLos) > 1 ? 's' : ''}.`,
                 };

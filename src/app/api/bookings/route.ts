@@ -20,6 +20,7 @@ import { resolveBestPromotion, todayDayKey } from '@/lib/promotions/engine';
 import { loadActivePromotionRules } from '@/lib/promotions/store';
 import { probeCouponFromRecord, resolveStayPricing, type CouponProbe } from '@/lib/promotions/stacking';
 import { getPaymentWindowMinutes, MIN_CHECKOUT_MINUTES, occupyingBookingWhere } from '@/lib/booking-payment-window';
+import { clientIpFrom, recordPolicyAcceptance, userAgentFrom } from '@/lib/policies';
 
 export async function POST(request: Request) {
     try {
@@ -46,6 +47,16 @@ export async function POST(request: Request) {
         const normalizedGuestEmail = normalizeGuestEmail(guest.email);
         if (!normalizedGuestEmail || !isValidEmail(normalizedGuestEmail)) {
             return NextResponse.json({ error: 'guest_email_invalid', message: INVALID_EMAIL_MESSAGE }, { status: 400 });
+        }
+
+        // O aceite dos documentos legais é obrigatório e fica gravado (ver src/lib/policies.ts).
+        // A tela já bloqueia sem a caixinha marcada; aqui é a checagem que vale, porque a tela
+        // pode ser contornada e o registro precisa ser verdadeiro.
+        if (body?.termsAccepted !== true) {
+            return NextResponse.json({
+                error: 'terms_not_accepted',
+                message: 'É preciso aceitar os termos e condições, a política de cancelamento e a política de privacidade.',
+            }, { status: 400 });
         }
 
         const rateLimit = consumeRequestLimit({
@@ -351,6 +362,10 @@ export async function POST(request: Request) {
             });
             if (existingPendingBooking) {
                 reusedPendingBooking = true;
+                await recordPolicyAcceptance(tx, existingPendingBooking.id, {
+                    ip: clientIpFrom(request.headers),
+                    userAgent: userAgentFrom(request.headers),
+                });
                 return existingPendingBooking;
             }
 
@@ -381,6 +396,11 @@ export async function POST(request: Request) {
                     guest: true,
                     roomType: true,
                 },
+            });
+
+            await recordPolicyAcceptance(tx, bookingRecord.id, {
+                ip: clientIpFrom(request.headers),
+                userAgent: userAgentFrom(request.headers),
             });
 
             if (couponReservationId && couponApplied) {

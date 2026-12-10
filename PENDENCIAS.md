@@ -107,6 +107,40 @@ Como manter:
 - [x] 2026-12-03: **margem de segurança e teto de 4 pessoas editáveis no mapa** (antes a margem era fixa no código). Cada acomodação tem, no cabeçalho, "Regras de estoque" com a margem (0 a total de quartos) e o teto de 4 pessoas; mostra as regras atuais, "alterações não salvas", resultado do salvar e avisos (margem 0 vende o último quarto livre; teto maior só vale depois de Sincronizar). Salvar recalcula hoje em diante os dias que seguem o Hospedin; ajuste manual nunca é tocado. Rota `PUT /api/admin/inventory/rules`; margem em `RoomType.inventoryMargin`. A margem vale para o estoque padrão e o de 4. Ainda não conferido no navegador nem em produção.
 - Limite conhecido: entre duas sincronizações o site não sabe qual quarto uma reserva de 3 usou; a margem de 1 absorve isso.
 
+### 10. Aceite das políticas gravado no servidor — falta aplicar a migração e rodar a captura
+
+Entrou em 2026-12-05 (branch `feat/aceite-politicas`). A caixinha "li e aceito" da tela de reserva
+agora chega ao servidor: `POST /api/bookings` recusa a reserva sem `termsAccepted` e grava uma
+`PolicyAcceptance` por documento vigente, com data, IP (`x-forwarded-for`, primeiro da cadeia) e
+navegador. O texto de cada página fica congelado em `PolicyDocument`, uma linha por versão, com hash
+sha256 (`src/lib/policies.ts`). Mesma convenção nas quatro pousadas (skill `espelho-site-booking`).
+
+- [x] **Migração já aplicada no Turso de produção**, à mão, em 2026-11-28. Conferido em 2026-12-05
+      por `turso db shell`: as duas tabelas existem com exatamente o schema e os índices da migração
+      `20261128170000_policy_acceptance`. O arquivo fica no repo como registro; não precisa rodar
+      nada no banco antes de subir este código.
+- [ ] **Captura de 28/11 está desatualizada em 2 dos 3 documentos — e a data não denuncia.**
+      Conferido em 2026-12-05 comparando o hash do banco com o texto do site no ar:
+      `termos-e-condicoes` (banco `d1ea5188ad3f…` vs site `9c37a32bf059…`) e
+      `politica-de-cancelamento` (banco `131301c5415d…` vs site `30b568480d9c…`) **mudaram sem
+      trocar a data de "Última atualização"**, então continuam no banco como v2026-02-12 e
+      v2026-11-25 com texto que não é mais o que o hóspede lê. Só `politica-de-privacidade`
+      v2026-02-12 está idêntica. O script se recusa a sobrescrever versão igual, e está certo:
+      linha congelada não se reescreve.
+      Conserto: **mudar a data de "Última atualização" nessas duas páginas**, subir, e recapturar
+      (`node scripts/reservas/db/capturar-politicas.js --site https://www.pousadadelplata.com.br --aplicar`).
+      O mesmo acontece no Villa Verona, com termos e privacidade.
+- [ ] **Recapturar a cada mudança** nessas três páginas, lembrando de mudar a data de "Última
+      atualização" — é ela que vira a versão:
+      `node scripts/reservas/db/capturar-politicas.js --site https://www.pousadadelplata.com.br --aplicar`
+      (sem `--aplicar` só mostra o que faria).
+- [ ] Não há nenhuma `PolicyAcceptance` gravada ainda (0 linhas): o código não está no ar.
+- [ ] Reservas feitas antes da captura ficam **sem** aceite gravado. Não dá para preencher depois de
+      verdade (seria inventar prova); o que existe é a data da reserva e o texto que estava no ar.
+- [ ] A política de cancelamento do Delplata **não** foi revisada em 2026-12-05 como no Villa e no
+      Refúgio (100% com 15+ dias, 50% com 14 ou menos). Decidir se o Delplata adota a mesma regra; se
+      adotar, mudar a data de "Última atualização" da página e recapturar.
+
 ## Backlog do motor e da operação (levantamento de 2026-11-21, atualizado em 2026-11-23)
 
 Origem: o antigo `docs/PENDENCIAS.md` (texto completo preservado em `docs/root-legacy/PENDENCIAS-motor-2026-11-21.md`), feito a partir de `CLAUDE.md`, `AGENTS.md`, `README.md`, `todo.md`, `docs/ops/sync-motores-2026-11.md`, do git, de `package.json`, `vercel.json`, `.github/workflows/`, `.env.example`, do `npm audit --omit=dev` e de uma leitura do `src`. As seções B1 a B13 guardam o histórico; **o que vale é o resumo**, mas ele é de 2026-11-21 e pode ter envelhecido (os itens 1 a 8 acima são mais recentes).
