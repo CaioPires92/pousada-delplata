@@ -250,14 +250,26 @@ async function pickFreeRoom(booking: PushBooking, config: PushConfig) {
 /**
  * Sempre cria o hóspede com "SITE - " no nome (o nome é o que aparece no mapa). Não reaproveita um
  * cadastro existente pelo e-mail, porque aí o nome não teria a marca do site.
+ *
+ * O Hospedin não aceita dois hóspedes com o mesmo CPF (422 "CPF já está cadastrado"). Hóspede que
+ * volta já tem cadastro antigo: nesse caso cria o hóspede do site sem o campo CPF e guarda o CPF na
+ * observação do cadastro. Antes disso a reserva inteira ficava fora do Hospedin (10/12/2026).
  */
 async function createSiteGuest(booking: PushBooking) {
   const email = booking.guest.email.trim().toLowerCase();
-  return hospedinV3.createGuest({
-    name: `${SITE_GUEST_PREFIX}${booking.guest.name.trim()}`,
-    ...(email ? { email } : {}),
-    ...buildHospedinGuestDetails(booking.guest),
-  });
+  const { ssn, ...details } = buildHospedinGuestDetails(booking.guest);
+  const base = { name: `${SITE_GUEST_PREFIX}${booking.guest.name.trim()}`, ...(email ? { email } : {}), ...details };
+  try {
+    return await hospedinV3.createGuest({ ...base, ...(ssn ? { ssn } : {}) });
+  } catch (error) {
+    if (!ssn || !isDuplicateCpfError(error)) throw error;
+    opsLog('warn', 'HOSPEDIN_GUEST_CPF_TAKEN', { bookingId: booking.id });
+    return hospedinV3.createGuest({ ...base, note: `CPF ${ssn} (já cadastrado no Hospedin em outro hóspede)` });
+  }
+}
+
+export function isDuplicateCpfError(error: unknown) {
+  return error instanceof HospedinApiError && error.status === 422 && /CPF j\S{1,6} est\S{1,6} cadastrado/i.test(error.body);
 }
 
 function formatCpfCnpj(value: string | null | undefined) {
