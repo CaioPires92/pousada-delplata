@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import prisma from '@/lib/prisma';
-import { hospedinV3 } from '@/lib/hospedin';
+import { HospedinApiError, hospedinV3 } from '@/lib/hospedin';
 import { sendDifficultyAlertEmail } from '@/lib/email';
 import { syncHospedinAvailability } from '@/lib/hospedin-sync';
 import {
@@ -154,6 +154,35 @@ describe('hospedin push (API v3)', () => {
       transaction_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     }));
     expect(syncHospedinAvailability).toHaveBeenCalledWith({ roomTypeId: 'room-1', beginDate: '2099-12-24', endDate: '2099-12-27' });
+  });
+
+  it('returning guest whose CPF is already in Hospedin: creates the site guest without CPF and still pushes', async () => {
+    (prisma.booking.findUnique as any).mockResolvedValue(makeBooking({ guest: { name: 'Maria Teste', email: 'maria@example.com', phone: '11999990000', cpfCnpj: '12345678909' } }));
+    (hospedinV3.createGuest as any)
+      .mockRejectedValueOnce(new HospedinApiError('Hospedin v3 POST guests: 422', 422,
+        '{"errors":[{"status":"422","title":"Invalid guest","detail":"CPF já está cadastrado"}]}'))
+      .mockResolvedValueOnce(56);
+
+    const result = await pushBookingToHospedin('b1', config);
+
+    expect(result).toEqual({ status: 'pushed', hospedinReservationId: 'r_9001' });
+    expect((hospedinV3.createGuest as any).mock.calls[0][0].ssn).toBe('123.456.789-09');
+    expect((hospedinV3.createGuest as any).mock.calls[1][0]).toEqual({
+      name: 'SITE - Maria Teste', email: 'maria@example.com', contact_attributes: { ddi: 'BR', phone: '11999990000' },
+      note: 'CPF 123.456.789-09 (já cadastrado no Hospedin em outro hóspede)',
+    });
+    expect((hospedinV3.createBooking as any).mock.calls[0][0].guest_id).toBe(56);
+  });
+
+  it('other guest errors still fail the push', async () => {
+    (prisma.booking.findUnique as any).mockResolvedValue(makeBooking({ guest: { name: 'Maria Teste', email: 'maria@example.com', phone: '11999990000', cpfCnpj: '12345678909' } }));
+    (hospedinV3.createGuest as any).mockRejectedValueOnce(new HospedinApiError('Hospedin v3 POST guests: 422', 422, '{"errors":[{"detail":"Nome inválido"}]}'));
+
+    const result = await pushBookingToHospedin('b1', config);
+
+    expect(result.status).toBe('failed');
+    expect(hospedinV3.createGuest).toHaveBeenCalledTimes(1);
+    expect(hospedinV3.createBooking).not.toHaveBeenCalled();
   });
 
   it('only looks for rooms of the booked type, even for 4-guest rooms of another type', async () => {
