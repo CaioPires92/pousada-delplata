@@ -58,6 +58,19 @@ describe('/api/agents/booking: dado de hóspede não sai sem token', () => {
     expect(r.status).toBe(200);
   });
 
+  it('telefone e desde chegam à consulta', async () => {
+    vi.mocked(consultarReserva).mockResolvedValue({ achou: false, motivo: 'sem_resultado' });
+    const r = await pedir('telefone=5519998146941&desde=2026-12-10', { authorization: `Bearer ${TOKEN}` });
+    expect(r.status).toBe(200);
+    expect(consultarReserva).toHaveBeenCalledWith({ nome: '', codigo: '', telefone: '5519998146941', desde: '2026-12-10' });
+  });
+
+  it('telefone sem token: 401', async () => {
+    const r = await pedir('telefone=5519998146941&desde=2026-12-10');
+    expect(r.status).toBe(401);
+    expect(consultarReserva).not.toHaveBeenCalled();
+  });
+
   it('sem nome e sem código: 400, e não chama o Hospedin', async () => {
     const r = await pedir('', { authorization: `Bearer ${TOKEN}` });
     expect(r.status).toBe(400);

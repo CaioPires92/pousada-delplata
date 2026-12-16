@@ -52,12 +52,15 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const nome = (url.searchParams.get('nome') ?? '').trim();
   const codigo = (url.searchParams.get('codigo') ?? '').trim();
-  if (!nome && !codigo) {
-    return NextResponse.json({ error: 'informe nome ou codigo' }, { status: 400 });
+  // telefone + desde (AAAA-MM-DD): a secretária confere se quem vai receber follow-up já reservou.
+  const telefone = (url.searchParams.get('telefone') ?? '').trim();
+  const desde = (url.searchParams.get('desde') ?? '').trim();
+  if (!nome && !codigo && !telefone) {
+    return NextResponse.json({ error: 'informe nome, codigo ou telefone' }, { status: 400 });
   }
 
   try {
-    const resultado = await consultarReserva({ nome, codigo });
+    const resultado = await consultarReserva({ nome, codigo, telefone, desde });
     return NextResponse.json(resultado);
   } catch (error) {
     console.error('AGENTS_BOOKING_LOOKUP_FALHOU', error);
