@@ -100,12 +100,51 @@ export type ResultadoConsulta =
  *  Por código não há filtro nenhum, então varre a janela de datas e olha o `note` de cada reserva —
  *  e é só aqui que o texto da observação é tocado.
  */
+/** Últimos 8 dígitos: o número sem DDI, DDD e o 9 da frente, que cada cadastro escreve de um jeito. */
+export function finalDoTelefone(telefone: unknown): string {
+  const digitos = String(telefone ?? '').replace(/\D/g, '');
+  return digitos.length >= 8 ? digitos.slice(-8) : '';
+}
+
+/**
+ * Reserva ativa de quem tem este telefone no Hospedin, olhando os cadastros mexidos desde `desde`.
+ *
+ *  Para a secretária não mandar "os valores ficaram bons?" a quem já reservou. Caso real (conv 206,
+ *  16/12/2026): o Luis reservou pelo site em nome do Ademir, que pagou; a busca por nome nunca acharia,
+ *  mas o telefone do cadastro era o mesmo do WhatsApp.
+ *
+ *  Só conta reserva que ainda vale: cancelada e estadia já encerrada ficam fora. Telefone é do próprio
+ *  hóspede, então não há o risco do nome comum; mesmo assim nada além da lista branca volta.
+ */
+async function consultarPorTelefone(telefone: string, desde: string, hoje: Date): Promise<ResultadoConsulta> {
+  const alvo = finalDoTelefone(telefone);
+  if (!alvo || !/^\d{4}-\d{2}-\d{2}$/.test(desde)) return { achou: false, motivo: 'termo_curto' };
+
+  const hospedes = (await hospedinV3.listGuestsUpdatedSince(desde)).filter((g) => finalDoTelefone(g.phone) === alvo);
+  if (hospedes.length === 0) return { achou: false, motivo: 'sem_resultado' };
+
+  const hojeDia = hoje.toISOString().slice(0, 10);
+  const achadas: ReservaPublica[] = [];
+  for (const h of hospedes.slice(0, 5)) {
+    for (const r of await hospedinV3.listReservations({ guestId: h.id }, 3)) {
+      const publica = paraReservaPublica(r);
+      if (publica.situacao === 'canceled') continue;
+      if (publica.saida && publica.saida < hojeDia) continue;
+      achadas.push(publica);
+    }
+  }
+  return achadas.length > 0 ? { achou: true, reservas: achadas } : { achou: false, motivo: 'sem_resultado' };
+}
+
 export async function consultarReserva(
-  busca: { nome?: string; codigo?: string },
+  busca: { nome?: string; codigo?: string; telefone?: string; desde?: string },
   hoje = new Date(),
 ): Promise<ResultadoConsulta> {
   const nome = String(busca.nome ?? '').trim();
   const codigo = String(busca.codigo ?? '').trim();
+  const telefone = String(busca.telefone ?? '').trim();
+
+  if (telefone) return consultarPorTelefone(telefone, String(busca.desde ?? '').trim(), hoje);
 
   if (codigo) {
     if (codigo.replace(/[^A-Za-z0-9]/g, '').length < 4) return { achou: false, motivo: 'termo_curto' };

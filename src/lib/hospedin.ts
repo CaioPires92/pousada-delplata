@@ -306,6 +306,28 @@ class HospedinV3Client {
   }
 
   /**
+   * Hóspedes criados ou alterados desde `desde` (AAAA-MM-DD), com id e telefone. Nada mais sai daqui.
+   *
+   *  Existe porque a API **não filtra hóspede por telefone nem por documento** (`filter[phone]` e
+   *  `filter[document]` dão 400, conferido em 16/12/2026). O único jeito de achar a reserva de quem
+   *  escreveu no WhatsApp é listar os cadastros mexidos desde o orçamento e casar o telefone aqui.
+   *  `updated_at` e não `created_at`: hóspede antigo que reserva de novo tem o cadastro atualizado,
+   *  não criado.
+   */
+  async listGuestsUpdatedSince(desde: string, maxPages = 10): Promise<Array<{ id: number; phone: string }>> {
+    const hospedes: Array<{ id: number; phone: string }> = [];
+    let path: string | null = `guests?filter[updated_at][gte]=${encodeURIComponent(desde)}&page[size]=100`;
+    let pagina = 0;
+    while (path && pagina < maxPages) {
+      const page: JsonApiCollection<{ contact?: { phone?: string | null } | null }> = await this.request('GET', path);
+      for (const g of page.data) hospedes.push({ id: Number(g.id), phone: String(g.attributes?.contact?.phone ?? '') });
+      path = page.links?.next ? page.links.next.replace(/^.*\/api\/v3\//, '') : null;
+      pagina += 1;
+    }
+    return hospedes;
+  }
+
+  /**
    * Reservas da conta, com os filtros que a API aceita de verdade.
    *
    *  **A API NÃO filtra por nome de hóspede nem por texto da observação** (conferido no swagger v3

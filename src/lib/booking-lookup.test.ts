@@ -3,6 +3,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import {
   codigosNaObservacao,
   consultarReserva,
+  finalDoTelefone,
   observacaoTemCodigo,
   paraReservaPublica,
 } from '@/lib/booking-lookup';
@@ -138,5 +139,58 @@ describe('consultarReserva', () => {
   it('sem resultado é resposta, não erro', async () => {
     vi.spyOn(hospedinV3, 'listGuestsByName').mockResolvedValue([]);
     expect(await consultarReserva({ nome: 'ninguem' })).toEqual({ achou: false, motivo: 'sem_resultado' });
+  });
+});
+
+describe('consultarReserva por telefone (follow-up da secretária)', () => {
+  beforeEach(() => vi.restoreAllMocks());
+  const hoje = new Date('2026-12-16T12:00:00Z');
+
+  it('casa pelos últimos 8 dígitos, qualquer que seja o formato do cadastro', () => {
+    expect(finalDoTelefone('5519998146941')).toBe('98146941');
+    expect(finalDoTelefone('(19) 99814-6941')).toBe('98146941');
+    expect(finalDoTelefone('123')).toBe('');
+  });
+
+  it('conv 206: reserva no nome de outra pessoa, achada pelo telefone', async () => {
+    const listar = vi.spyOn(hospedinV3, 'listGuestsUpdatedSince').mockResolvedValue([
+      { id: 1, phone: '11 98888-7777' },
+      { id: 2, phone: '+55 (19) 99814-6941' },
+    ]);
+    const reservas = vi.spyOn(hospedinV3, 'listReservations').mockResolvedValue([
+      { ...reservaCrua, check_in: '2027-01-04T14:00:00Z', check_out: '2027-01-10T11:00:00Z' },
+    ] as any);
+
+    const r = await consultarReserva({ telefone: '5519998146941', desde: '2026-12-10' }, hoje);
+    expect(listar).toHaveBeenCalledWith('2026-12-10');
+    expect(reservas).toHaveBeenCalledTimes(1);
+    expect(reservas).toHaveBeenCalledWith({ guestId: 2 }, 3);
+    expect(r.achou).toBe(true);
+    if (!r.achou) return;
+    expect(r.reservas[0].entrada).toBe('2027-01-04');
+    expect(JSON.stringify(r)).not.toContain('chato');
+  });
+
+  it('cancelada e estadia já encerrada não contam como reserva', async () => {
+    vi.spyOn(hospedinV3, 'listGuestsUpdatedSince').mockResolvedValue([{ id: 2, phone: '19998146941' }]);
+    vi.spyOn(hospedinV3, 'listReservations').mockResolvedValue([
+      { ...reservaCrua, check_in: '2027-01-04', check_out: '2027-01-10', units: [{ ...reservaCrua.units[0], status: 'canceled' }] },
+      { ...reservaCrua, check_in: '2026-11-01', check_out: '2026-11-03' },
+    ] as any);
+    expect(await consultarReserva({ telefone: '19998146941', desde: '2026-12-10' }, hoje)).toEqual({ achou: false, motivo: 'sem_resultado' });
+  });
+
+  it('telefone que não está em cadastro nenhum: sem resultado, sem buscar reserva', async () => {
+    vi.spyOn(hospedinV3, 'listGuestsUpdatedSince').mockResolvedValue([{ id: 1, phone: '11988887777' }]);
+    const reservas = vi.spyOn(hospedinV3, 'listReservations');
+    expect(await consultarReserva({ telefone: '19998146941', desde: '2026-12-10' }, hoje)).toEqual({ achou: false, motivo: 'sem_resultado' });
+    expect(reservas).not.toHaveBeenCalled();
+  });
+
+  it('telefone curto ou data torta não viram varredura', async () => {
+    const listar = vi.spyOn(hospedinV3, 'listGuestsUpdatedSince');
+    expect(await consultarReserva({ telefone: '123', desde: '2026-12-10' }, hoje)).toEqual({ achou: false, motivo: 'termo_curto' });
+    expect(await consultarReserva({ telefone: '19998146941', desde: 'ontem' }, hoje)).toEqual({ achou: false, motivo: 'termo_curto' });
+    expect(listar).not.toHaveBeenCalled();
   });
 });
