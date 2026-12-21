@@ -1,29 +1,68 @@
 name: Sincronizar Hospedin
 
+# O agendamento do GitHub (`schedule`) atrasa muito: o `*/30` rodava na prática a cada 3 a 6 h, e o
+# site ficava horas oferecendo quarto que o Booking já tinha vendido. A Vercel está no plano Hobby
+# (só cron diário). Por isso o job fica rodando em laço: sincroniza a cada 15 min por ~5h30 e, no fim,
+# dispara a si mesmo (workflow_dispatch com o GITHUB_TOKEN é permitido). O `schedule` de hora em hora
+# fica só de reserva, para religar o laço se a corrente quebrar.
+
 on:
   schedule:
-    - cron: '*/30 * * * *'
+    - cron: '7 * * * *'
   workflow_dispatch:
 
 concurrency:
   group: hospedin-sync
   cancel-in-progress: false
 
-permissions: {}
+permissions:
+  actions: write
 
 jobs:
   sync:
     # Só roda quando a sincronização automática for ligada (Settings > Variables > HOSPEDIN_SYNC_ENABLED = true).
     if: ${{ vars.HOSPEDIN_SYNC_ENABLED == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 350
     steps:
-      - name: Disparar sincronização
+      - name: Sincronizar a cada 15 minutos
         env:
           SECRET: ${{ secrets.HOSPEDIN_CRON_SECRET }}
           SITE_URL: ${{ vars.SITE_URL || 'https://www.pousadadelplata.com.br' }}
+          INTERVAL_SECONDS: 900
+          ROUNDS: 22
         run: |
-          curl --fail-with-body --silent --show-error --max-time 90 \
-            --retry 2 --retry-delay 20 \
-            -H "Authorization: Bearer ${SECRET}" \
-            "${SITE_URL}/api/cron/hospedin-sync?days=120"
+          failures=0
+          for round in $(seq 1 "$ROUNDS"); do
+            started=$(date +%s)
+            # O corpo da resposta não vai para o log (o repositório é público).
+            code=$(curl --silent --show-error --max-time 90 \
+              --retry 2 --retry-delay 20 \
+              -o /tmp/sync.json -w '%{http_code}' \
+              -H "Authorization: Bearer ${SECRET}" \
+              "${SITE_URL}/api/cron/hospedin-sync?days=120" || echo 000)
+            ok=$(jq -r '.ok // false' /tmp/sync.json 2>/dev/null || echo false)
+            echo "$(date -u +%H:%M) rodada ${round}/${ROUNDS}: HTTP ${code}, ok=${ok}"
+            if [ "$code" != "200" ] || [ "$ok" != "true" ]; then
+              failures=$((failures + 1))
+              echo "::warning::Sincronização falhou (HTTP ${code})"
+            fi
+            [ "$round" -lt "$ROUNDS" ] || break
+            elapsed=$(( $(date +%s) - started ))
+            sleep $(( INTERVAL_SECONDS > elapsed ? INTERVAL_SECONDS - elapsed : 0 ))
+          done
+          echo "failures=${failures}" >> "$GITHUB_ENV"
+
+      - name: Disparar a próxima volta
+        # Cancelar a mão encerra a corrente (o schedule de reserva religa em até 1 h;
+        # para parar de vez, HOSPEDIN_SYNC_ENABLED = false).
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run hospedin-sync.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}"
+
+      - name: Falhar se alguma rodada falhou
+        if: always() && env.failures != '0'
+        run: |
+          echo "::error::Rodadas com falha: ${failures:-desconhecido}."
+          exit 1
