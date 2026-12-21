@@ -26,7 +26,7 @@ const MAX_DAYS = 730;
  * Protegida por `Authorization: Bearer $CRON_SECRET` (mesmo padrão dos crons da Vercel).
  * `?days=N` (1–730) define quantos dias à frente sincronizar (padrão 60).
  *
- * Quem chama (GitHub Actions a cada 30 min; cron diário da Vercel para o período longo) recebe
+ * Quem chama (GitHub Actions em laço, a cada 15 min — ver .github/workflows/hospedin-sync.yml) recebe
  * 502 se QUALQUER acomodação falhar, para a falha aparecer em vez de passar como sucesso.
  */
 export async function GET(request: Request) {
